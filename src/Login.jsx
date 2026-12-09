@@ -9,12 +9,13 @@ import { auth, setCsrf } from './api.js';
  */
 export default function Login({ onSession, initial }) {
   const [step, setStep] = useState(initial?.etatMfa === 'A_VERIFIER' ? 'code' : initial?.etatMfa === 'A_ENROLER' ? 'enrol' : 'password');
-  const [values, setValues] = useState({ email: '', motDePasse: '', cabinetId: '', code: '', secours: '' });
+  const [values, setValues] = useState({ email: '', motDePasse: '', cabinetId: '', code: '', secours: '', jeton: '', nom: '' });
   const [cabinets, setCabinets] = useState([]);
   const [useBackup, setUseBackup] = useState(false);
   const [enrolment, setEnrolment] = useState(null);
   const [backupCodes, setBackupCodes] = useState(null);
   const [saved, setSaved] = useState(false);
+  const [accepted, setAccepted] = useState(false);
   const [session, setSession] = useState(initial || null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -57,18 +58,36 @@ export default function Login({ onSession, initial }) {
     setBackupCodes(result.codesSecours);
     setStep('backup');
   });
-  const submit = event => { event.preventDefault(); if (!busy) ({ password: login, cabinet: login, code: verify, enrol: activate })[step]?.(); };
+  // Invitation (portail client ou nouveau membre) : création du compte avec le rôle de l'invitation, puis connexion normale.
+  const accept = () => run(async () => {
+    await auth.acceptation({ jeton: values.jeton.trim(), nom: values.nom.trim(), motDePasse: values.motDePasse });
+    setValues(previous => ({ ...previous, jeton: '', motDePasse: '' }));
+    setStep('password');
+    setError('');
+    setAccepted(true);
+  });
+  const submit = event => { event.preventDefault(); if (!busy) ({ password: login, cabinet: login, code: verify, enrol: activate, invitation: accept })[step]?.(); };
 
   return <div className="login-page" dir="rtl" lang="ar">
     <section className="login-card" aria-labelledby="login-title">
       <header className="login-brand"><span className="brand-icon"><Scale size={26}/></span><div><strong>AVOCIUM</strong><small>إدارة المكتب القانوني</small></div></header>
-      <h1 id="login-title">{({ password: 'تسجيل الدخول', cabinet: 'اختيار المكتب', code: 'التحقق بخطوتين', enrol: 'تفعيل التحقق بخطوتين', backup: 'رموز الاسترجاع' })[step]}</h1>
+      <h1 id="login-title">{({ password: 'تسجيل الدخول', cabinet: 'اختيار المكتب', code: 'التحقق بخطوتين', enrol: 'تفعيل التحقق بخطوتين', backup: 'رموز الاسترجاع', invitation: 'قبول دعوة' })[step]}</h1>
+      {accepted && step === 'password' && <p className="login-hint" role="status">تم إنشاء الحساب. سجّل الدخول ببريدك الإلكتروني وكلمة المرور التي اخترتها.</p>}
       {error && <p className="login-error" role="alert">{error}</p>}
       <form onSubmit={submit} noValidate>
         {step === 'password' && <>
           <label className="field"><span>البريد الإلكتروني</span><input ref={focus} type="email" dir="ltr" autoComplete="username" required value={values.email} onChange={set('email')}/></label>
           <label className="field"><span>كلمة المرور</span><input type="password" dir="ltr" autoComplete="current-password" required value={values.motDePasse} onChange={set('motDePasse')}/></label>
           <button className="btn btn-primary login-submit" disabled={busy || !values.email || !values.motDePasse}><LogIn size={18}/> دخول</button>
+          <button type="button" className="btn btn-ghost" onClick={() => { setStep('invitation'); setError(''); }}>لدي رمز دعوة</button>
+        </>}
+        {step === 'invitation' && <>
+          <p className="login-hint">أدخل رمز الدعوة الذي أرسله لك المكتب، ثم اختر اسمك وكلمة مرور (12 حرفا على الأقل). صلاحية الرمز محدودة ويُستعمل مرة واحدة.</p>
+          <label className="field"><span>رمز الدعوة</span><input ref={focus} dir="ltr" autoComplete="off" value={values.jeton} onChange={set('jeton')}/></label>
+          <label className="field"><span>الاسم الكامل</span><input dir="auto" autoComplete="name" value={values.nom} onChange={set('nom')}/></label>
+          <label className="field"><span>كلمة المرور</span><input type="password" dir="ltr" autoComplete="new-password" value={values.motDePasse} onChange={set('motDePasse')}/></label>
+          <button className="btn btn-primary login-submit" disabled={busy || values.jeton.trim().length < 20 || values.nom.trim().length < 2 || !values.motDePasse}><KeyRound size={18}/> إنشاء الحساب</button>
+          <button type="button" className="btn btn-ghost" onClick={() => { setStep('password'); setError(''); }}>رجوع إلى تسجيل الدخول</button>
         </>}
         {step === 'cabinet' && <>
           <p className="login-hint">حسابك مرتبط بأكثر من مكتب. اختر المكتب الذي تريد العمل فيه.</p>

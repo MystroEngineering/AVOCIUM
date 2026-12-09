@@ -10,6 +10,8 @@ import {
   activityKinds, adversaries, caseLevel, caseStage, clientRoles, fileStatuses, formatDay, formatMoment,
   itemLevel, label, levels, newId, opposingRole, outcomes, stages, whatsappLink,
 } from './caseModel.js';
+import { serverMode } from './api.js';
+import Judiciaire, { EcheancesApercu } from './Judiciaire.jsx';
 import './dossier-detail.css';
 
 const subKinds = [['appel', 'استئناف'], ['cassation', 'نقض'], ['execution', 'تنفيذ'], ['parallele', 'مسطرة موازية']];
@@ -76,7 +78,7 @@ function Entries({ title, rows, placeholder, onAdd, onDelete, dossier }) {
   </Card>;
 }
 
-export default function DossierDetail({ data, settings, dossier, today, update, notify, onOpenCase, onEdit, onAdd, onEditRow, onDeleteRow, onDeleteCase, onDownload }) {
+export default function DossierDetail({ data, settings, dossier, today, update, notify, onOpenCase, onEdit, onAdd, onEditRow, onDeleteRow, onDeleteCase, onDownload, onReload }) {
   const [tab, setTab] = useState('overview');
   const [levelFilter, setLevelFilter] = useState('all');
   const [taskView, setTaskView] = useState('todo');
@@ -205,7 +207,7 @@ export default function DossierDetail({ data, settings, dossier, today, update, 
   const current = dialog && dialogs[dialog];
 
   const tabs = [
-    ['overview', 'ملخص'], ['subcases', 'الملفات الفرعية', children.length], ['hearings', 'الجلسات', hearings.filter(inLevel).length],
+    ['overview', 'ملخص'], ...(serverMode ? [['procedures', 'المساطر والآجال']] : []), ['subcases', 'الملفات الفرعية', children.length], ['hearings', 'الجلسات', hearings.filter(inLevel).length],
     ['tasks', 'الإجراءات', openTasks.filter(inLevel).length], ['steps', 'المسار', steps.length], ['judgments', 'الأحكام', judgments.length],
     ['documents', 'الوثائق', documents.filter(inLevel).length], ['expenses', 'المحاسبة', expenses.filter(inLevel).length],
     ['invoices', 'الفوترة', invoices.length], ['notes', 'ملاحظات', notes.filter(inLevel).length], ['motions', 'ملتمسات', motions.filter(inLevel).length],
@@ -331,7 +333,10 @@ export default function DossierDetail({ data, settings, dossier, today, update, 
           </div> : <Empty>لا توجد جلسة مبرمجة.</Empty>}
           {!closed && addButton('إضافة جلسة', addHearing)}
         </Card>
-        <Card title="آجال قانونية للمراقبة" icon={FileText}>
+        {serverMode && <Card title="آجال الطعن" icon={Gavel}>
+          <EcheancesApercu dossierId={dossier.id} today={today} onOpen={() => setTab('procedures')}/>
+        </Card>}
+        <Card title={serverMode ? 'إجراءات للمتابعة (هذا الجهاز)' : 'آجال قانونية للمراقبة'} icon={FileText}>
           {openTasks.length ? <ul className="dd-deadlines">{openTasks.slice(0, 5).map(row => <li key={row.id} data-late={row.date && row.date < today}>
             <span dir="auto">{row.objet}</span><bdi>{formatDay(row.date)}</bdi>
           </li>)}</ul> : <Empty>لا توجد آجال مفتوحة.</Empty>}
@@ -348,6 +353,8 @@ export default function DossierDetail({ data, settings, dossier, today, update, 
         </Card>
       </aside>
     </div>}
+
+    {tab === 'procedures' && serverMode && <Judiciaire dossier={dossier} data={data} today={today} notify={notify} onChanged={onReload}/>}
 
     {tab === 'subcases' && <Card title="الملفات الفرعية" action={addButton('ملف فرعي جديد', () => setDialog('subcase'))}>
       <p className="dd-hint">استئناف أو نقض أو تنفيذ أو مسطرة موازية: أنشئ ملفا فرعيا يأخذ نفس الأطراف.</p>

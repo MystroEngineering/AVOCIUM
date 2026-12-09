@@ -10,7 +10,7 @@ Toutes les données utilisées en développement et en recette automatisée sont
 | JUD-02 · Délais judiciaires | Moteur de règles versionné et explicable, avec validation humaine. Délai « à vérifier » attribué et rappelé quand la règle ou la date manque. | **Règles réelles à fournir et à valider par un juriste marocain.** Aucune règle de droit n'est codée. |
 | JUD-03 · Mahakim | Adaptateur désactivable, avec un simulateur sur données fictives. Déduplication, délai d'attente, reprises progressives, file de validation, âge des données. | **L'existence d'un accès autorisé n'est pas établie.** Aucun accès réel n'est implémenté (voir plus bas). |
 | COM-01 · Notifications | File transactionnelle et dédupliquée, interne, courriel et WhatsApp selon la configuration, envoi manuel ou automatique. Préférences, modèles validés, heure de Casablanca, annulation, historique des statuts. Rappels de fournisseur signés et rejouables. | **Prestataire courriel/WhatsApp à contractualiser.** Sans lui, les messages externes passent en échec visible. |
-| COM-02 · Portail client | Compte invité rattaché aux clients représentés, invitations expirables et révocables. Publication explicite d'une audience, d'un état ou d'une version de pièce. Dépôt du client en quarantaine. Révocation immédiate. | Écrans du portail (le serveur est prêt). |
+| COM-02 · Portail client | Compte invité rattaché aux clients représentés, invitations expirables et révocables. Publication explicite d'une audience, d'un état ou d'une version de pièce. Dépôt du client en quarantaine. Révocation immédiate. Écran portail et acceptation de l'invitation. | — |
 
 ## Recette
 
@@ -23,6 +23,42 @@ Toutes les données utilisées en développement et en recette automatisée sont
 | « deux synchronisations identiques, un changement, une interruption et une reprise » | JUD-03 |
 | « un renvoi annule le rappel précédent ; un échec fournisseur reste visible et relançable » | COM-01, premier test |
 | « deux clients d'une même affaire peuvent recevoir des pièces différentes ; la révocation coupe la consultation et le téléchargement suivants » | COM-02, premier test |
+
+## Interface (mode serveur)
+
+Les écrans sont en arabe, avec le menu à droite. Toutes les saisies se font dans la page, sans fenêtre.
+
+- **Fiche dossier, onglet « المساطر والآجال »** ([src/Judiciaire.jsx](../../src/Judiciaire.jsx)) : on y retrouve :
+  - les instances en arbre (première instance, puis appel ou cassation liés), avec leurs audiences et leurs faits ;
+  - sous chaque jugement : la notification, le recours, l'instance ouverte et sa première audience. C'est le parcours demandé par la recette JUD-01 ;
+  - les délais avec leur statut, le motif d'un délai « à vérifier », le calcul expliqué étape par étape en arabe, la règle et le jeu utilisés, et un avertissement quand la règle est fictive ;
+  - la validation d'un délai, ou sa correction avec justification obligatoire ;
+  - le suivi externe : activation, synchronisation, fraîcheur et âge des données. Quand la source est désactivée, l'écran indique que la saisie manuelle reste disponible ;
+  - les écarts à accepter ou rejeter ;
+  - la chronologie, avec la source, l'auteur et la date d'enregistrement de chaque élément ;
+  - le portail : publication d'un état, d'une audience ou d'une pièce par client, invitation (le jeton n'est affiché qu'une fois) et révocation.
+- **Carte « آجال الطعن »** dans le résumé de la fiche : elle liste les délais de recours ouverts.
+- **Page « الآجال والتنبيهات »** ([src/Delais.jsx](../../src/Delais.jsx)) : on y retrouve :
+  - les délais du cabinet, filtrés : à vérifier, à valider, dépassés, validés ;
+  - la file des écarts ;
+  - les envois en échec (relancer ou annuler) et ceux qui attendent un envoi manuel ;
+  - la boîte interne.
+- **Portail client** ([src/Portail.jsx](../../src/Portail.jsx)) : un compte CLIENT n'accède qu'à cet écran. Il y voit les dossiers où quelque chose lui a été publié, les états, les audiences et les pièces publiés, et il peut déposer une pièce, qui passe en quarantaine. L'écran de connexion permet d'accepter une invitation (« لدي رمز دعوة »).
+
+Une base de développement créée avant ce lot reçoit le référentiel fictif avec `npm run db:seed`. Le seed ne recrée pas les cabinets existants.
+
+Vérification locale de l'interface, le 9 décembre 2026, avec un navigateur sans affichage, sur des données fictives. La source externe et le fournisseur étaient les simulateurs. 21 contrôles sur 21 sont passés :
+- la décision sans notification donne un délai « à vérifier » ;
+- la notification donne un délai calculé et expliqué, qui est ensuite validé ;
+- une correction avec justification est acceptée ;
+- l'appel est formé, puis sa première audience est retrouvée depuis la première instance ;
+- la chronologie est complète ;
+- la synchronisation simulée fonctionne ;
+- une publication est faite, l'invitation est acceptée et le client consulte puis dépose une pièce ;
+- après révocation, la consultation est coupée ;
+- aucune fenêtre ne s'est ouverte.
+
+Le scénario de démonstration locale passe toujours (19 contrôles sur 19).
 
 ## JUD-02 · Comment fonctionne le moteur de délais
 

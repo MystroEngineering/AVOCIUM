@@ -2,7 +2,8 @@
  * Jeu de données FICTIF pour le développement (cahier §8 : données fictives uniquement).
  * Deux cabinets, un compte par profil, des dossiers, audiences, renvoi, pièce partagée, facture et paiement partiel.
  * Les opérations métier passent par l'API (mêmes contrôles, même journal d'audit qu'en usage réel).
- * Usage : npm run db:seed   — refuse de s'exécuter hors développement ; ne fait rien si les cabinets existent déjà.
+ * Usage : npm run db:seed   — refuse de s'exécuter hors développement ; un cabinet déjà présent n'est pas recréé,
+ * il reçoit seulement le référentiel de délais fictif s'il n'en a pas (base créée avant le lot P2).
  */
 import 'dotenv/config';
 import type { ModeComptage, Niveau, Role, TypeEvenement, UniteDelai } from '@prisma/client';
@@ -35,7 +36,14 @@ async function main() {
 
   try {
     for (const def of CABINETS) {
-      if (await prisma.cabinet.findFirst({ where: { nom: def.nom } })) { console.log(`${def.nom} : déjà présent, ignoré.`); continue; }
+      const existant = await prisma.cabinet.findFirst({ where: { nom: def.nom } });
+      if (existant) {
+        const associe = await prisma.appartenance.findFirst({ where: { cabinetId: existant.id, role: 'ASSOCIE' } });
+        const ajoute = associe && !(await prisma.jeuRegles.count({ where: { cabinetId: existant.id } }));
+        if (ajoute) await referentielFictif(prisma, existant.id, associe.utilisateurId);
+        console.log(`${def.nom} : déjà présent${ajoute ? ' — référentiel de délais fictif ajouté' : ', ignoré'}.`);
+        continue;
+      }
       const cabinet = await prisma.cabinet.create({ data: { nom: def.nom } });
       const membres = {} as Record<Role, { email: string; appartenanceId: string; utilisateurId: string }>;
       for (const role of ROLES) {
@@ -75,11 +83,7 @@ async function main() {
       ok(await comptable.post('/paiements', { clientId: client.id, montantCentimes: 100000, dateEffective: '2026-12-05', mode: 'VIREMENT', affectations: [{ factureId: facture.id, montantCentimes: 100000 }] }, `seed-paiement-${facture.id}`), 'paiement');
       // Lot P2 (développement uniquement) : référentiel de délais FICTIF, instance, jugement notifié → délais calculés à valider.
       {
-        const source = reference.jeux[0];
-        const jeu = await prisma.jeuRegles.create({ data: { cabinetId: cabinet.id, code: source.code, version: 1, libelle: source.libelle, source: source.source, fictif: true, creeParId: membres.ASSOCIE.utilisateurId } });
-        await prisma.regleDelai.createMany({ data: source.regles.map(regle => ({ ...regle, niveau: regle.niveau as Niveau | null, declencheur: regle.declencheur as TypeEvenement, unite: regle.unite as UniteDelai, comptage: regle.comptage as ModeComptage, cabinetId: cabinet.id, jeuId: jeu.id, effetDu: new Date(regle.effetDu + 'T00:00:00Z'), effetAu: null })) });
-        await prisma.jourNonOuvre.createMany({ data: source.joursNonOuvres.map(jour => ({ cabinetId: cabinet.id, jeuId: jeu.id, date: new Date(jour.date + 'T00:00:00Z'), libelle: jour.libelle })) });
-        await prisma.jeuRegles.update({ where: { id: jeu.id }, data: { statut: 'VALIDE', valideParNom: 'AUCUN — données fictives de démonstration', valideReference: 'NON VALIDÉ JURIDIQUEMENT', valideLe: new Date() } });
+        await referentielFictif(prisma, cabinet.id, membres.ASSOCIE.utilisateurId);
         const instance = ok(await avocat.post(`/dossiers/${d1.id}/procedures`, { niveau: 'PREMIERE_INSTANCE', juridiction: 'Tribunal de première instance fictif', referenceJudiciaire: `FICTIF/${def.ville.slice(-1)}/2026/1`, ouverteLe: '2026-10-02', parties: [{ partieId: client.id, role: 'CLIENT', qualite: 'DEMANDEUR' }] }), 'instance');
         const jugement = ok(await avocat.post(`/procedures/${instance.id}/evenements`, { type: 'DECISION', date: '2026-11-20', libelle: 'Jugement fictif' }), 'jugement');
         ok(await avocat.post(`/procedures/${instance.id}/evenements`, { type: 'NOTIFICATION', date: '2026-11-27', libelle: 'Notification du jugement (fictive)', lieAId: jugement.evenement.id }), 'notification');
@@ -93,6 +97,15 @@ async function main() {
     console.log(`\nComptes fictifs (mot de passe local : ${MOT_DE_PASSE}) :\n  ${comptes.join('\n  ')}`);
     console.log('Associé et administrateur : la double authentification est demandée à la première connexion.');
   }
+}
+
+/** Référentiel de délais FICTIF (développement) : marqué fictif et « non validé juridiquement », refusé en recette et production. */
+async function referentielFictif(prisma: PrismaService, cabinetId: string, createurId: string) {
+  const source = reference.jeux[0];
+  const jeu = await prisma.jeuRegles.create({ data: { cabinetId, code: source.code, version: 1, libelle: source.libelle, source: source.source, fictif: true, creeParId: createurId } });
+  await prisma.regleDelai.createMany({ data: source.regles.map(regle => ({ ...regle, niveau: regle.niveau as Niveau | null, declencheur: regle.declencheur as TypeEvenement, unite: regle.unite as UniteDelai, comptage: regle.comptage as ModeComptage, cabinetId, jeuId: jeu.id, effetDu: new Date(regle.effetDu + 'T00:00:00Z'), effetAu: null })) });
+  await prisma.jourNonOuvre.createMany({ data: source.joursNonOuvres.map(jour => ({ cabinetId, jeuId: jeu.id, date: new Date(jour.date + 'T00:00:00Z'), libelle: jour.libelle })) });
+  await prisma.jeuRegles.update({ where: { id: jeu.id }, data: { statut: 'VALIDE', valideParNom: 'AUCUN — données fictives de démonstration', valideReference: 'NON VALIDÉ JURIDIQUEMENT', valideLe: new Date() } });
 }
 
 async function connecter(server: any, email: string) {

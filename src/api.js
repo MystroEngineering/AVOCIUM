@@ -21,6 +21,13 @@ const messages = {
   PIECE_INDISPONIBLE: 'الوثيقة غير متاحة (مرفوضة أو مسحوبة).',
   MFA_DEJA_ACTIVE: 'التحقق بخطوتين مفعّل مسبقا.',
   ERREUR_INTERNE: 'حدث خطأ في الخادم. أعد المحاولة؛ وإذا تكرر الخطأ أبلغ المسؤول.',
+  INVITATION_INVALIDE: 'رمز الدعوة منتهي الصلاحية أو ملغى أو مستعمل مسبقا. اطلب دعوة جديدة من المكتب.',
+  DEJA_MEMBRE: 'هذا الحساب عضو في المكتب بدور آخر.',
+  STATUT_INCOMPATIBLE: 'تمت المصادقة على هذا الأجل أو إغلاقه من قبل.',
+  DEJA_TRAITEE: 'عولج هذا الفرق من قبل.',
+  SUIVI_INACTIF: 'المتابعة الآلية موقوفة لهذه الدرجة.',
+  EVENEMENT_ANNULE: 'هذه الواقعة ملغاة.',
+  SOURCE_EXTERNE: 'واقعة مستوردة من المصدر: تُصحَّح عبر مراجعة الفروق.',
 };
 
 export class ApiError extends Error {
@@ -89,5 +96,6 @@ export const auth = {
   verification: payload => api.post('/auth/mfa/verification', payload),
   enrolement: () => api.post('/auth/mfa/enrolement'),
   activation: code => api.post('/auth/mfa/activation', { code }),
+  acceptation: body => api.post('/auth/invitations/acceptation', body),
   deconnexion: () => api.post('/auth/deconnexion'),
 };

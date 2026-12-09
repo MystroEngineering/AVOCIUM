@@ -13,9 +13,11 @@ import Login from './Login.jsx';
 import { api, auth, serverMode, setCsrf } from './api.js';
 import { chargerTout, corpsCreation, fusionner, rechargerClients, rechargerDossier, SERVER_COLLECTIONS, synchroniser, Unsupported } from './server.js';
 import Analytics from './Analytics.jsx';
+import Delais from './Delais.jsx';
+import Portail from './Portail.jsx';
 import { downloadExport, sourceId } from './migration.js';
 import { downloadCsv, money } from './locale.js';
-import { Scale, LayoutDashboard, FolderOpen, Users, CalendarDays, Files, Receipt, Settings as SettingsIcon, Search, Plus, Eye, Send, Landmark, ClipboardList, FileText, Menu, X, Trash2, Pencil, Save, Download, ChevronLeft, LogOut, Info } from 'lucide-react';
+import { Scale, LayoutDashboard, FolderOpen, Users, CalendarDays, Files, Receipt, Settings as SettingsIcon, Search, Plus, Eye, Send, Landmark, ClipboardList, FileText, Menu, X, Trash2, Pencil, Save, Download, ChevronLeft, LogOut, Info, Gavel } from 'lucide-react';
 
 const initial={
   settings: defaultSettings,
@@ -31,7 +33,7 @@ const initial={
   documents:[{id:'DOC-001',nom:'دعوى أداء.pdf',dossier:'DOS-2026-001',categorie:'Acte juridique',date:'2026-10-10'},{id:'DOC-002',nom:'عقد بيع.pdf',dossier:'DOS-2026-002',categorie:'Pièce justificative',date:'2026-09-18'},{id:'DOC-003',nom:'مذكرة الدفاع.pdf',dossier:'DOS-2026-003',categorie:'Conclusions',date:'2026-11-06'}],
   factures:[{id:'FAC-2026-001',client:'شركة الأطلس',dossier:'DOS-2026-001',montant:8500,paye:5000,date:'2026-10-15',echeance:'2026-11-01'},{id:'FAC-2026-002',client:'أحمد المنصوري',dossier:'DOS-2026-002',montant:6000,paye:6000,date:'2026-10-22'},{id:'FAC-2026-003',client:'فاطمة بنعلي',dossier:'DOS-2026-003',montant:4500,paye:1000,date:'2026-11-05',echeance:'2026-12-05'}]
 };
-const nav=[['dashboard','Tableau de bord',LayoutDashboard],['dossiers','Dossiers judiciaires',FolderOpen],['clients','Clients & mandants',Users],['audiences','Audiences',CalendarDays],['documents','Documents',Files],['factures','Honoraires & factures',Receipt],['memos','',FileText],['courts','',Landmark],['tasks','',ClipboardList],['expenses','',Receipt],['templates','',Files],['settings','Paramètres',SettingsIcon]];
+const nav=[['dashboard','Tableau de bord',LayoutDashboard],['dossiers','Dossiers judiciaires',FolderOpen],['clients','Clients & mandants',Users],['audiences','Audiences',CalendarDays],['documents','Documents',Files],['factures','Honoraires & factures',Receipt],['memos','',FileText],['courts','',Landmark],['tasks','',ClipboardList],['expenses','',Receipt],['templates','',Files],['delais','',Gavel],['settings','Paramètres',SettingsIcon]];
 const fields={dossiers:[['objet','Intitulé du dossier'],['description','Description','textarea'],['client','Client','client'],['type','Type de dossier','select',['Civil','Pénal','Commercial','Social','Famille','Administratif','Autre']],['tribunal','Juridiction'],['responsable','Avocat responsable'],['reference','Référence tribunal'],['statut','Statut','select',['En cours','Audience prévue','En attente','Clôturé','Archivé']],['ouverture','Date d’ouverture','date'],['prochaine','Prochaine audience','date']],clients:[['nom','Nom / raison sociale'],['type','Type','select',['Personne physique','Personne morale']],['telephone','Téléphone'],['email','Adresse e-mail','email'],['ville','Ville']],audiences:[['dossier','Dossier','dossier'],['date','Date','date'],['heure','Heure','time'],['objet','Objet de l’audience'],['tribunal','Juridiction'],['statut','Statut','select',['Programmée','Reportée','Tenue','Annulée']]],documents:[['nom','Nom du document'],['dossier','Dossier','dossier'],['categorie','Catégorie','select',['Acte juridique','Pièce justificative','Conclusions','Correspondance','Autre']],['date','Date','date']],factures:[['client','Client','client'],['dossier','Dossier','dossier'],['montant','Montant (MAD)','number'],['paye','Montant réglé (MAD)','number'],['date','Date de facturation','date'],['echeance','Date d’échéance','date']]};
 const columns={dossiers:[['id','Référence'],['objet','Objet'],['client','Client'],['type','Nature'],['statut','Statut'],['prochaine','Prochaine audience']],clients:[['id','Référence'],['nom','Client'],['type','Type'],['telephone','Téléphone'],['ville','Ville']],audiences:[['date','Date'],['heure','Heure'],['dossier','Dossier'],['objet','Objet'],['statut','Statut']],documents:[['nom','Document'],['dossier','Dossier'],['categorie','Catégorie'],['date','Date']],factures:[['id','Facture'],['client','Client'],['montant','Montant'],['paye','Réglé'],['reste','Solde']]};
 const expenseCategories = ['رسوم التسجيل', 'أتعاب الخبير', 'الطابع القضائي', 'مصاريف التنقل', 'أخرى'];
@@ -56,7 +58,7 @@ for (const [key, keys] of Object.entries({
   audiences: ['date', 'heure', 'dossier', 'tribunal', 'hearingType', 'objet', 'statut'],
   factures: ['numero', 'client', 'montant', 'paye', 'reste', 'echeance', 'invoiceStatus'],
 })) columns[key] = keys.map(field => [field]);
-const titles = { dashboard: 'لوحة التحليلات', dossiers: 'الملفات القضائية', clients: 'الموكلون', audiences: 'الجلسات', documents: 'الوثائق', factures: 'الأتعاب والفواتير', settings: 'الإعدادات', courts: 'سجل المحاكم', memos: 'المذكرات', tasks: 'متابعة المكتب', expenses: 'مصاريف الملفات', templates: 'قوالب المستندات' };
+const titles = { dashboard: 'لوحة التحليلات', dossiers: 'الملفات القضائية', clients: 'الموكلون', audiences: 'الجلسات', documents: 'الوثائق', factures: 'الأتعاب والفواتير', settings: 'الإعدادات', courts: 'سجل المحاكم', memos: 'المذكرات', tasks: 'متابعة المكتب', expenses: 'مصاريف الملفات', templates: 'قوالب المستندات', delais: 'الآجال والتنبيهات' };
 const fieldLabels = {
   clientRole: 'صفة الموكل في الملف', adversaire: 'الخصوم (افصل بينهم بفاصلة)', adversaireRole: 'صفة الخصم في الملف', level: 'الدرجة',
   stage: 'مرحلة التقاضي', fileStatus: 'وضعية الملف', appealCourt: 'محكمة الاستئناف', chamber: 'الغرفة', judge: 'القاضي المقرر',
@@ -112,7 +114,10 @@ function loadLocal(cabinetId) {
   return localOnly;
 }
 const roleLabels = { ASSOCIE: 'شريك', AVOCAT: 'محام', SECRETAIRE: 'كتابة', COMPTABLE: 'محاسبة', ADMIN: 'إدارة تقنية', CLIENT: 'موكل' };
-const serverPages = new Set(['dashboard', 'dossiers', 'clients', 'audiences', 'documents', 'settings']);
+const serverPages = new Set(['dashboard', 'dossiers', 'clients', 'audiences', 'documents', 'settings', 'delais']);
+// Pages propres au mode serveur (lot P2) : absentes du menu en démonstration locale.
+const serverOnly = new Set(['delais']);
+const shownNav = nav.filter(([id]) => serverMode || !serverOnly.has(id));
 
 function load() {
   if (serverMode) return localOnly;
@@ -149,7 +154,7 @@ export default function App() {
   const [page, setPage] = useState(() => {
     if (routeFromHash().mode) return 'dossiers';
     const path = window.location.pathname.slice(1);
-    return Object.hasOwn(titles, path) ? path : 'dashboard';
+    return Object.hasOwn(titles, path) && (serverMode || !serverOnly.has(path)) ? path : 'dashboard';
   });
   const [route, setRoute] = useState(routeFromHash);
   const caseId = route.id;
@@ -176,6 +181,8 @@ export default function App() {
   }, [data, session]);
 
   async function loadServer(current) {
+    // Compte client (portail) : pas de chargement des données du cabinet, l'écran portail lit ses propres routes.
+    if (current?.role === 'CLIENT') return;
     setLoading(true);
     try {
       const loaded = await chargerTout(dateToday());
@@ -196,6 +203,15 @@ export default function App() {
     window.addEventListener('avocium:session-expiree', expired);
     return () => window.removeEventListener('avocium:session-expiree', expired);
   }, []);
+
+  /** Recharge la fiche ouverte après une action du lot P2 (instances, audiences, publications). */
+  async function reloadCase(id) {
+    try {
+      const next = fusionner(dataRef.current, id, await rechargerDossier(id));
+      dataRef.current = next;
+      setData(next);
+    } catch (failure) { setToast(failure.message); }
+  }
 
   async function refreshAfter(result) {
     let next = dataRef.current;
@@ -543,13 +559,20 @@ export default function App() {
     </div>;
   }
 
+  if (serverMode && session?.role === 'CLIENT') {
+    return <div className="arabic-shell" style={{ '--font': fontFamily(data.settings) }}>
+      <Portail session={session} notify={setToast} onLogout={logout}/>
+      {toast && <div className="toast" dir="rtl" role="status">{toast}</div>}
+    </div>;
+  }
+
   return <div className="shell arabic-shell" dir="rtl" style={{ '--font': fontFamily(data.settings) }}>
     <aside className={`sidebar ${mobile ? 'open' : ''}`} dir="rtl" aria-label="القائمة الرئيسية">
       <div className="brand"><div className="brand-icon"><Scale size={26}/></div>
         <div><strong>AVOCIUM</strong><small>إدارة المكتب القانوني</small></div>
         <button className="mobile-close" aria-label="إغلاق القائمة" onClick={() => setMobile(false)}><X size={18}/></button>
       </div>
-      <nav>{nav.map(([id, , Icon]) => <button key={id} className={`nav-item ${page === id ? 'active' : ''}`} aria-current={page === id ? 'page' : undefined} onClick={() => navigate(id)}>
+      <nav>{shownNav.map(([id, , Icon]) => <button key={id} className={`nav-item ${page === id ? 'active' : ''}`} aria-current={page === id ? 'page' : undefined} onClick={() => navigate(id)}>
         <Icon size={19}/><span>{id === 'dashboard' ? 'لوحة التحكم' : titles[id]}</span>
       </button>)}</nav>
       <div className="side-bottom">{serverMode
@@ -569,6 +592,7 @@ export default function App() {
         <span className={serverMode ? 'demo-label server-label' : 'demo-label'}>{serverMode ? 'متصل بخادم المكتب' : 'وضع تجريبي'}</span>
       </header>
       {page === 'dashboard' ? <Analytics data={data} navigate={navigate}/>
+        : page === 'delais' && serverMode ? <Delais data={data} notify={setToast} onOpenCase={openCase}/>
         : page === 'templates' ? <Templates rows={data.templates} cases={data.dossiers} clients={data.clients}
           onChange={update => setData(previous => ({ ...previous, templates: update(previous.templates) }))}/>
         : page === 'dossiers' && route.mode === 'new' ? <DossierForm key="nouveau" data={data} settings={data.settings} today={today}
@@ -578,7 +602,7 @@ export default function App() {
         : page === 'dossiers' && openDossier ? <DossierDetail key={openDossier.id} data={data} settings={data.settings} dossier={openDossier} today={today}
           update={commit} notify={setToast} onOpenCase={openCase}
           onEdit={editCase} onAdd={(section, preset) => start(section, null, preset)} onEditRow={(section, row) => start(section, row)}
-          onDeleteRow={remove} onDeleteCase={removeCase} onDownload={fetchAttachment}/>
+          onDeleteRow={remove} onDeleteCase={removeCase} onDownload={fetchAttachment} onReload={() => reloadCase(openDossier.id)}/>
         : page === 'dossiers' ? <Dossiers data={data} settings={data.settings} today={today} selectedIds={Array.isArray(filter) ? filter : null} onCreate={newCase} onOpen={row => openCase(row.id)} onExport={() => exportRows('dossiers')}/>
         : page === 'settings' ? <div className="content"><div className="page-heading"><div><h1>الإعدادات</h1><p>تخصيص المكتب: أنواع الملفات، الحالات، المحاكم، الحقول الإلزامية والنماذج.</p></div></div>
           <Settings data={data} settings={data.settings} deviceId={sourceId()}
