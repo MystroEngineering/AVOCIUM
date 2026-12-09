@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.env
+.pgdata/
+.pgtest/
+storage/
+backups/
+coverage/
+dist-seed

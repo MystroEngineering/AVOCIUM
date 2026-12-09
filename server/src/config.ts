@@ -1,0 +1,45 @@
+import { z } from 'zod';
+
+const key = z.string().refine(value => Buffer.from(value, 'base64').length === 32, 'doit contenir 32 octets encodés en base64');
+
+const schema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'recette', 'production']).default('development'),
+  PORT: z.coerce.number().int().positive().default(3000),
+  DATABASE_URL: z.string().min(1),
+  APP_ORIGIN: z.string().url().default('http://localhost:5173'),
+  APP_ENCRYPTION_KEY: key,
+  STORAGE_KEY: key,
+  STORAGE_DIR: z.string().default('./storage'),
+  BACKUP_KEY: key.optional(),
+  UPLOAD_MAX_BYTES: z.coerce.number().int().positive().default(20 * 1024 * 1024),
+  CLAMAV_HOST: z.string().optional().transform(value => value || undefined),
+  CLAMAV_PORT: z.coerce.number().int().positive().default(3310),
+  SESSION_IDLE_MINUTES: z.coerce.number().int().positive().default(30),
+  SESSION_ABSOLUTE_MINUTES: z.coerce.number().int().positive().default(720),
+});
+
+export type Config = z.infer<typeof schema> & { secureCookies: boolean };
+
+let cached: Config | undefined;
+
+/** Lit et valide la configuration. Refuse de démarrer en recette/production sans antivirus ni TLS. */
+export function config(): Config {
+  if (cached) return cached;
+  const parsed = schema.safeParse(process.env);
+  if (!parsed.success) {
+    const detail = parsed.error.issues.map(issue => `${issue.path.join('.')}: ${issue.message}`).join('; ');
+    throw new Error(`Configuration invalide — ${detail}`);
+  }
+  const value = parsed.data;
+  const strict = value.NODE_ENV === 'recette' || value.NODE_ENV === 'production';
+  if (strict && !value.CLAMAV_HOST) throw new Error('CLAMAV_HOST est obligatoire en recette et en production (SEC-03).');
+  if (strict && !value.APP_ORIGIN.startsWith('https://')) throw new Error('APP_ORIGIN doit être en https en recette et en production (SEC-04).');
+  if (value.APP_ENCRYPTION_KEY === value.STORAGE_KEY) throw new Error('APP_ENCRYPTION_KEY et STORAGE_KEY doivent être distinctes.');
+  if (value.BACKUP_KEY && [value.APP_ENCRYPTION_KEY, value.STORAGE_KEY].includes(value.BACKUP_KEY)) throw new Error('BACKUP_KEY doit être distincte des clés applicatives.');
+  cached = { ...value, secureCookies: strict };
+  return cached;
+}
+
+export function resetConfigForTests() {
+  cached = undefined;
+}

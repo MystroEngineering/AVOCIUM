@@ -1,0 +1,337 @@
+{
+ "format": "avocium-export-local",
+ "version": 1,
+ "sourceId": "poste-fixture-navigateur",
+ "poste": "Edge headless (fixture)",
+ "exporteLe": "2026-12-09T04:38:12.467Z",
+ "donnees": {
+  "courts": [
+   {
+    "id": "TRI-CAS",
+    "nom": "المحكمة التجارية بالدار البيضاء",
+    "type": "المحكمة التجارية",
+    "ville": "الدار البيضاء"
+   },
+   {
+    "id": "TRI-MEK",
+    "nom": "المحكمة الابتدائية بمكناس",
+    "type": "المحكمة الابتدائية",
+    "ville": "مكناس"
+   },
+   {
+    "id": "TRI-FES",
+    "nom": "المحكمة الابتدائية بفاس",
+    "type": "المحكمة الابتدائية",
+    "ville": "فاس"
+   }
+  ],
+  "memos": [],
+  "expenses": [],
+  "templates": [
+   {
+    "id": "tpl-fees",
+    "nom": "اتفاق أتعاب بالساعة",
+    "type": "اتفاق أتعاب",
+    "pricing": "بالساعة",
+    "content": {
+     "ar": "مشروع اتفاق أتعاب\nالتاريخ: {{date}}\nالموكل: {{client.name}}\nالملف: {{case.reference}}\nالأتعاب بالساعة: {{hourly_rate}} د.م.\nنطاق العمل: {{scope}}",
+     "fr": "Projet de convention d’honoraires\nDate : {{date}}\nClient : {{client.name}}\nDossier : {{case.reference}}\nTaux horaire : {{hourly_rate}} MAD\nPérimètre : {{scope}}",
+     "en": "Draft fee agreement\nDate: {{date}}\nClient: {{client.name}}\nCase: {{case.reference}}\nHourly rate: {{hourly_rate}} MAD\nScope: {{scope}}"
+    }
+   },
+   {
+    "id": "tpl-contract",
+    "nom": "مشروع عقد خدمات",
+    "type": "عقد",
+    "pricing": "",
+    "content": {
+     "ar": "مشروع عقد خدمات\nبتاريخ {{date}}\nالطرف الأول: {{client.name}}\nموضوع العقد: {{scope}}"
+    }
+   },
+   {
+    "id": "tpl-letter",
+    "nom": "مراسلة لتحديث ملف",
+    "type": "مراسلة",
+    "pricing": "",
+    "content": {
+     "ar": "إلى {{client.name}}\nالموضوع: متابعة الملف {{case.reference}}\nالمحكمة: {{court.name}}\n{{scope}}\nالمحامي: {{attorney.name}}"
+    }
+   }
+  ],
+  "motions": [],
+  "legalRefs": [],
+  "tasks": [
+   {
+    "id": "TSK-001",
+    "objet": "أجل الإدلاء بمذكرة تعقيبية",
+    "dossier": "DOS-2026-001",
+    "date": "2026-12-15",
+    "statut": "نشطة",
+    "level": "premiere_instance"
+   },
+   {
+    "id": "TSK-002",
+    "objet": "تبليغ المدعى عليه",
+    "dossier": "DOS-2026-002",
+    "date": "2026-12-01",
+    "statut": "نشطة"
+   }
+  ],
+  "judgments": [
+   {
+    "id": "JUD-001",
+    "dossier": "DOS-2026-004",
+    "date": "2026-10-20",
+    "outcome": "favorable",
+    "tribunal": "المحكمة الابتدائية بفاس",
+    "number": "1301/2026/218",
+    "summary": "الحكم على المشغل بأداء التعويض عن الفصل التعسفي.",
+    "level": "premiere_instance",
+    "createdAt": "2026-10-20T10:00:00.000Z"
+   }
+  ],
+  "notes": [
+   {
+    "id": "NOT-001",
+    "dossier": "DOS-2026-001",
+    "body": "الموكل يتوفر على أصول الفواتير غير المؤداة، يجب إرفاقها بالمذكرة القادمة.",
+    "level": "premiere_instance",
+    "createdAt": "2026-11-02T09:15:00.000Z"
+   }
+  ],
+  "steps": [
+   {
+    "id": "STE-001",
+    "dossier": "DOS-2026-001",
+    "date": "2026-09-20",
+    "title": "إيداع المقال الافتتاحي",
+    "description": "أداء الرسوم القضائية وتسجيل المقال بكتابة الضبط.",
+    "createdAt": "2026-09-20T10:00:00.000Z"
+   },
+   {
+    "id": "STE-002",
+    "dossier": "DOS-2026-001",
+    "date": "2026-10-05",
+    "title": "إنذار بالأداء",
+    "description": "توجيه إنذار للخصم عن طريق مفوض قضائي.",
+    "createdAt": "2026-10-05T10:00:00.000Z"
+   }
+  ],
+  "activities": [
+   {
+    "id": "ACT-001",
+    "dossier": "DOS-2026-001",
+    "kind": "appel",
+    "text": "مكالمة مع الموكل لتأكيد مبلغ الدين.",
+    "at": "2026-11-03T11:20:00.000Z"
+   },
+   {
+    "id": "ACT-002",
+    "dossier": "DOS-2026-001",
+    "kind": "systeme",
+    "text": "فتح الملف",
+    "at": "2026-09-12T08:00:00.000Z"
+   }
+  ],
+  "clients": [
+   {
+    "id": "CLI-001",
+    "nom": "شركة الأطلس",
+    "type": "Personne morale",
+    "telephone": "0522 45 67 89",
+    "email": "contact@atlas.example",
+    "ville": "الدار البيضاء",
+    "dateCreation": "2026-09-01"
+   },
+   {
+    "id": "CLI-002",
+    "nom": "أحمد المنصوري",
+    "type": "Personne physique",
+    "telephone": "0612 34 56 78",
+    "email": "ahmed@example.com",
+    "ville": "مكناس",
+    "dateCreation": "2026-08-01"
+   },
+   {
+    "id": "CLI-003",
+    "nom": "فاطمة بنعلي",
+    "type": "Personne physique",
+    "telephone": "0661 22 33 44",
+    "email": "fatima@example.com",
+    "ville": "الرباط",
+    "dateCreation": "2026-10-01"
+   },
+   {
+    "id": "CLI-004",
+    "nom": "شركة الأمل",
+    "type": "Personne morale",
+    "telephone": "0537 88 55 22",
+    "email": "admin@alamal.example",
+    "ville": "فاس",
+    "dateCreation": "2026-05-20"
+   }
+  ],
+  "dossiers": [
+   {
+    "id": "DOS-2026-001",
+    "objet": "نزاع تجاري – تحصيل مستحقات",
+    "client": "شركة الأطلس",
+    "type": "Commercial",
+    "tribunal": "المحكمة التجارية بالدار البيضاء",
+    "responsable": "الأستاذ كريم العلوي",
+    "statut": "En cours",
+    "ouverture": "2026-09-12",
+    "prochaine": "2026-11-24",
+    "reference": "2026/8201/1542",
+    "level": "premiere_instance",
+    "stage": "instruction",
+    "fileStatus": "audience",
+    "clientRole": "demandeur",
+    "adversaire": "شركة النور للتوزيع",
+    "chamber": "الغرفة الثالثة",
+    "judge": "ذ. محمد بناني",
+    "archiveRef": "A-14",
+    "honoraires": 15000
+   },
+   {
+    "id": "DOS-2026-002",
+    "objet": "نزاع عقاري",
+    "client": "أحمد المنصوري",
+    "type": "Civil",
+    "tribunal": "المحكمة الابتدائية بمكناس",
+    "responsable": "الأستاذة سلمى الإدريسي",
+    "statut": "Audience prévue",
+    "ouverture": "2026-08-06",
+    "prochaine": "2026-11-26",
+    "reference": "2026/1101/329",
+    "level": "premiere_instance",
+    "stage": "instruction",
+    "fileStatus": "audience",
+    "clientRole": "defendeur",
+    "adversaire": "عبد الرحيم الفاسي",
+    "honoraires": 8000
+   },
+   {
+    "id": "DOS-2026-003",
+    "objet": "طلاق ونفقة",
+    "client": "فاطمة بنعلي",
+    "type": "Famille",
+    "tribunal": "محكمة الأسرة بالرباط",
+    "responsable": "الأستاذ كريم العلوي",
+    "statut": "En cours",
+    "ouverture": "2026-10-01",
+    "prochaine": "2026-12-02",
+    "reference": "2026/1502/581"
+   },
+   {
+    "id": "DOS-2026-004",
+    "objet": "إنهاء عقد العمل",
+    "client": "شركة الأمل",
+    "type": "Social",
+    "tribunal": "المحكمة الابتدائية بفاس",
+    "responsable": "الأستاذة سلمى الإدريسي",
+    "statut": "Clôturé",
+    "ouverture": "2026-05-20",
+    "prochaine": "",
+    "reference": "2026/1301/218",
+    "level": "premiere_instance",
+    "stage": "clos",
+    "fileStatus": "archive",
+    "clientRole": "defendeur",
+    "adversaire": "يوسف الحمداوي",
+    "closedAt": "2026-11-10",
+    "result": "favorable"
+   }
+  ],
+  "audiences": [
+   {
+    "id": "AUD-001",
+    "date": "2026-11-24",
+    "heure": "09:30",
+    "dossier": "DOS-2026-001",
+    "objet": "جلسة إعداد القضية",
+    "tribunal": "المحكمة التجارية بالدار البيضاء",
+    "statut": "Programmée"
+   },
+   {
+    "id": "AUD-002",
+    "date": "2026-11-26",
+    "heure": "11:00",
+    "dossier": "DOS-2026-002",
+    "objet": "جلسة المرافعة",
+    "tribunal": "المحكمة الابتدائية بمكناس",
+    "statut": "Programmée"
+   },
+   {
+    "id": "AUD-003",
+    "date": "2026-12-02",
+    "heure": "10:00",
+    "dossier": "DOS-2026-003",
+    "objet": "جلسة الصلح",
+    "tribunal": "محكمة الأسرة بالرباط",
+    "statut": "Programmée"
+   }
+  ],
+  "documents": [
+   {
+    "id": "DOC-001",
+    "nom": "دعوى أداء.pdf",
+    "dossier": "DOS-2026-001",
+    "categorie": "Acte juridique",
+    "date": "2026-10-10",
+    "fileName": "piece-fictive.pdf"
+   },
+   {
+    "id": "DOC-002",
+    "nom": "عقد بيع.pdf",
+    "dossier": "DOS-2026-002",
+    "categorie": "Pièce justificative",
+    "date": "2026-09-18"
+   },
+   {
+    "id": "DOC-003",
+    "nom": "مذكرة الدفاع.pdf",
+    "dossier": "DOS-2026-003",
+    "categorie": "Conclusions",
+    "date": "2026-11-06"
+   }
+  ],
+  "factures": [
+   {
+    "id": "FAC-2026-001",
+    "client": "شركة الأطلس",
+    "dossier": "DOS-2026-001",
+    "montant": 8500,
+    "paye": 5000,
+    "date": "2026-10-15",
+    "echeance": "2026-11-01"
+   },
+   {
+    "id": "FAC-2026-002",
+    "client": "أحمد المنصوري",
+    "dossier": "DOS-2026-002",
+    "montant": 6000,
+    "paye": 6000,
+    "date": "2026-10-22"
+   },
+   {
+    "id": "FAC-2026-003",
+    "client": "فاطمة بنعلي",
+    "dossier": "DOS-2026-003",
+    "montant": 4500,
+    "paye": 1000,
+    "date": "2026-11-05",
+    "echeance": "2026-12-05"
+   }
+  ]
+ },
+ "pieces": [
+  {
+   "id": "DOC-001",
+   "nom": "piece-fictive.pdf",
+   "taille": 32,
+   "sha256": "a628a6b5c9e5f6cb787f2b06f0fab3c941247a07eb4d7853080c34f1799354b1",
+   "contenuBase64": "JVBERi0xLjQKJSBwacOoY2UgZmljdGl2ZQolJUVPRgo="
+  }
+ ]
+}

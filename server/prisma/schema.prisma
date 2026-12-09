@@ -1,0 +1,671 @@
+// AVOCIUM — modèle partagé (SOC-02).
+// Règles : chaque ligne métier porte cabinetId ; les montants sont en centimes entiers (BigInt) ;
+// les objets modifiables portent un champ version (SOC-03, détection de modification concurrente).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ASSOCIE
+  AVOCAT
+  SECRETAIRE
+  COMPTABLE
+  CLIENT
+  ADMIN
+}
+
+enum EtatMfa {
+  OK
+  A_VERIFIER
+  A_ENROLER
+}
+
+enum DossierStatut {
+  OUVERT
+  EN_COURS
+  SUSPENDU
+  CLOS
+  ARCHIVE
+}
+
+enum PartieType {
+  PHYSIQUE
+  MORALE
+}
+
+enum RolePartie {
+  CLIENT
+  ADVERSAIRE
+  TIERS
+  AVOCAT_ADVERSE
+  EXPERT
+}
+
+enum Qualite {
+  DEMANDEUR
+  DEFENDEUR
+  INTERVENANT
+  AUTRE
+}
+
+enum Niveau {
+  PREMIERE_INSTANCE
+  APPEL
+  CASSATION
+  EXECUTION
+}
+
+enum AudienceStatut {
+  PROGRAMMEE
+  A_DATER
+  TENUE
+  RENVOYEE
+  ANNULEE
+}
+
+enum TacheStatut {
+  A_FAIRE
+  EN_COURS
+  FAITE
+  ANNULEE
+}
+
+enum DocumentStatut {
+  QUARANTAINE
+  DISPONIBLE
+  REJETE
+  RETIRE
+}
+
+enum EcheanceStatut {
+  A_VERIFIER
+  VALIDEE
+  FAITE
+  ANNULEE
+}
+
+enum ConventionType {
+  FORFAIT
+  HORAIRE
+  POURCENTAGE
+}
+
+enum FactureStatut {
+  BROUILLON
+  EMISE
+  PARTIELLE
+  PAYEE
+  ANNULEE
+}
+
+enum PaiementStatut {
+  VALIDE
+  ANNULE
+  HISTORIQUE_A_RAPPROCHER
+}
+
+enum Canal {
+  INTERNE
+  EMAIL
+  WHATSAPP
+}
+
+enum NotificationStatut {
+  EN_ATTENTE
+  ENVOYEE
+  ECHEC
+  ANNULEE
+}
+
+enum ImportStatut {
+  EN_COURS
+  IMPORTE
+  ANNULE
+  ECHEC
+}
+
+model Cabinet {
+  id        String   @id @default(uuid()) @db.Uuid
+  nom       String
+  devise    String   @default("MAD") @db.Char(3)
+  fuseau    String   @default("Africa/Casablanca")
+  createdAt DateTime @default(now())
+
+  appartenances Appartenance[]
+  dossiers      Dossier[]
+  parties       Partie[]
+  invitations   Invitation[]
+  factures      Facture[]
+  paiements     Paiement[]
+  importLots    ImportLot[]
+}
+
+model Utilisateur {
+  id             String    @id @default(uuid()) @db.Uuid
+  email          String    @unique
+  nom            String
+  passwordHash   String?
+  actif          Boolean   @default(true)
+  mfaSecretEnc   String?
+  mfaActive      Boolean   @default(false)
+  recoveryHashes String[]  @default([])
+  echecsConnexion Int      @default(0)
+  bloqueJusqua   DateTime?
+  createdAt      DateTime  @default(now())
+
+  appartenances Appartenance[]
+  sessions      Session[]
+}
+
+model Appartenance {
+  id            String   @id @default(uuid()) @db.Uuid
+  cabinetId     String   @db.Uuid
+  utilisateurId String   @db.Uuid
+  role          Role
+  actif         Boolean  @default(true)
+  createdAt     DateTime @default(now())
+
+  cabinet      Cabinet       @relation(fields: [cabinetId], references: [id])
+  utilisateur  Utilisateur   @relation(fields: [utilisateurId], references: [id])
+  affectations Affectation[]
+  accesClients AccesClient[]
+
+  @@unique([cabinetId, utilisateurId])
+  @@unique([id, cabinetId])
+}
+
+/// Rattachement d'un compte client (portail) aux parties qu'il représente.
+model AccesClient {
+  id             String @id @default(uuid()) @db.Uuid
+  cabinetId      String @db.Uuid
+  appartenanceId String @db.Uuid
+  partieId       String @db.Uuid
+
+  appartenance Appartenance @relation(fields: [appartenanceId, cabinetId], references: [id, cabinetId])
+  partie       Partie       @relation(fields: [partieId, cabinetId], references: [id, cabinetId])
+
+  @@unique([appartenanceId, partieId])
+}
+
+model Invitation {
+  id          String    @id @default(uuid()) @db.Uuid
+  cabinetId   String    @db.Uuid
+  email       String
+  role        Role
+  tokenHash   String    @unique
+  expireLe    DateTime
+  accepteeLe  DateTime?
+  revoqueeLe  DateTime?
+  creeParId   String    @db.Uuid
+  createdAt   DateTime  @default(now())
+
+  cabinet Cabinet @relation(fields: [cabinetId], references: [id])
+
+  @@index([cabinetId, email])
+}
+
+model Session {
+  id             String    @id @default(uuid()) @db.Uuid
+  tokenHash      String    @unique
+  utilisateurId  String    @db.Uuid
+  cabinetId      String?   @db.Uuid
+  appartenanceId String?   @db.Uuid
+  csrfToken      String
+  etatMfa        EtatMfa   @default(OK)
+  createdAt      DateTime  @default(now())
+  vueLe          DateTime  @default(now())
+  expireLe       DateTime
+  revoqueeLe     DateTime?
+
+  utilisateur Utilisateur @relation(fields: [utilisateurId], references: [id])
+
+  @@index([utilisateurId])
+}
+
+model Dossier {
+  id          String        @id @default(uuid()) @db.Uuid
+  cabinetId   String        @db.Uuid
+  reference   String
+  objet       String
+  description String?
+  type        String?
+  statut      DossierStatut @default(OUVERT)
+  niveau      Niveau        @default(PREMIERE_INSTANCE)
+  etape       String?
+  ouvertLe    DateTime      @db.Date
+  parentId    String?       @db.Uuid
+  version     Int           @default(1)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  importLotId String?       @db.Uuid
+  sourceKey   String?
+
+  cabinet      Cabinet         @relation(fields: [cabinetId], references: [id])
+  parent       Dossier?        @relation("DossierLie", fields: [parentId, cabinetId], references: [id, cabinetId])
+  enfants      Dossier[]       @relation("DossierLie")
+  affectations Affectation[]
+  parties      PartieDossier[]
+  procedures   Procedure[]
+  audiences    Audience[]
+  taches       Tache[]
+  documents    Document[]
+  echeances    Echeance[]
+  conventions  Convention[]
+  factures     Facture[]
+  frais        Frais[]
+
+  @@unique([id, cabinetId])
+  @@unique([cabinetId, reference])
+  @@unique([cabinetId, sourceKey])
+  @@index([cabinetId, statut])
+}
+
+model Affectation {
+  id             String    @id @default(uuid()) @db.Uuid
+  cabinetId      String    @db.Uuid
+  dossierId      String    @db.Uuid
+  appartenanceId String    @db.Uuid
+  fonction       String    @default("RESPONSABLE")
+  debut          DateTime  @default(now())
+  fin            DateTime?
+
+  dossier      Dossier      @relation(fields: [dossierId, cabinetId], references: [id, cabinetId])
+  appartenance Appartenance @relation(fields: [appartenanceId, cabinetId], references: [id, cabinetId])
+
+  @@index([appartenanceId, dossierId])
+  @@index([dossierId])
+}
+
+/// Identité stable : un renommage modifie nom, jamais id.
+model Partie {
+  id          String     @id @default(uuid()) @db.Uuid
+  cabinetId   String     @db.Uuid
+  type        PartieType
+  nom         String
+  alias       String[]   @default([])
+  identifiant String?
+  telephone   String?
+  email       String?
+  adresse     String?
+  version     Int        @default(1)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  importLotId String?    @db.Uuid
+  sourceKey   String?
+
+  cabinet      Cabinet         @relation(fields: [cabinetId], references: [id])
+  dossiers     PartieDossier[]
+  accesClients AccesClient[]
+  factures     Facture[]
+  paiements    Paiement[]
+
+  @@unique([id, cabinetId])
+  @@unique([cabinetId, identifiant])
+  @@unique([cabinetId, sourceKey])
+  @@index([cabinetId, nom])
+}
+
+model PartieDossier {
+  id        String     @id @default(uuid()) @db.Uuid
+  cabinetId String     @db.Uuid
+  dossierId String     @db.Uuid
+  partieId  String     @db.Uuid
+  role      RolePartie
+  qualite   Qualite?
+  debut     DateTime   @default(now())
+  fin       DateTime?
+
+  dossier Dossier @relation(fields: [dossierId, cabinetId], references: [id, cabinetId])
+  partie  Partie  @relation(fields: [partieId, cabinetId], references: [id, cabinetId])
+
+  @@unique([dossierId, partieId, role])
+}
+
+model Procedure {
+  id                  String    @id @default(uuid()) @db.Uuid
+  cabinetId           String    @db.Uuid
+  dossierId           String    @db.Uuid
+  parentId            String?   @db.Uuid
+  niveau              Niveau    @default(PREMIERE_INSTANCE)
+  juridiction         String?
+  referenceJudiciaire String?
+  chambre             String?
+  juge                String?
+  ouverteLe           DateTime? @db.Date
+  version             Int       @default(1)
+  createdAt           DateTime  @default(now())
+
+  dossier   Dossier     @relation(fields: [dossierId, cabinetId], references: [id, cabinetId])
+  parent    Procedure?  @relation("ProcedureParente", fields: [parentId, cabinetId], references: [id, cabinetId])
+  enfants   Procedure[] @relation("ProcedureParente")
+  audiences Audience[]
+
+  @@unique([id, cabinetId])
+  @@index([cabinetId, referenceJudiciaire])
+}
+
+model Audience {
+  id            String         @id @default(uuid()) @db.Uuid
+  cabinetId     String         @db.Uuid
+  dossierId     String         @db.Uuid
+  procedureId   String?        @db.Uuid
+  /// Une audience n'a qu'une suivante : la contrainte unique empêche un double renvoi.
+  precedenteId  String?        @unique @db.Uuid
+  date          DateTime?      @db.Date
+  heure         String?
+  tribunal      String?
+  salle         String?
+  responsableId String?        @db.Uuid
+  objet         String?
+  statut        AudienceStatut @default(PROGRAMMEE)
+  resultat      String?
+  decision      String?
+  version       Int            @default(1)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  importLotId   String?        @db.Uuid
+  sourceKey     String?
+
+  dossier    Dossier    @relation(fields: [dossierId, cabinetId], references: [id, cabinetId])
+  procedure  Procedure? @relation(fields: [procedureId, cabinetId], references: [id, cabinetId])
+  precedente Audience?  @relation("Renvoi", fields: [precedenteId], references: [id])
+  suivante   Audience?  @relation("Renvoi")
+  taches     Tache[]
+
+  @@unique([id, cabinetId])
+  @@unique([cabinetId, sourceKey])
+  @@index([cabinetId, date])
+  @@index([dossierId])
+}
+
+model Tache {
+  id             String      @id @default(uuid()) @db.Uuid
+  cabinetId      String      @db.Uuid
+  dossierId      String      @db.Uuid
+  audienceId     String?     @db.Uuid
+  titre          String
+  responsableId  String?     @db.Uuid
+  echeance       DateTime?   @db.Date
+  statut         TacheStatut @default(A_FAIRE)
+  minutesPassees Int         @default(0)
+  version        Int         @default(1)
+  createdAt      DateTime    @default(now())
+  importLotId    String?     @db.Uuid
+  sourceKey      String?
+
+  dossier  Dossier   @relation(fields: [dossierId, cabinetId], references: [id, cabinetId])
+  audience Audience? @relation(fields: [audienceId, cabinetId], references: [id, cabinetId])
+
+  @@unique([cabinetId, sourceKey])
+  @@index([dossierId])
+}
+
+model Document {
+  id           String   @id @default(uuid()) @db.Uuid
+  cabinetId    String   @db.Uuid
+  dossierId    String   @db.Uuid
+  titre        String
+  categorie    String
+  /// Catégorie FINANCE : justificatif visible par la comptabilité.
+  confidentiel Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  importLotId  String?  @db.Uuid
+  sourceKey    String?
+
+  dossier  Dossier           @relation(fields: [dossierId, cabinetId], references: [id, cabinetId])
+  versions DocumentVersion[]
+
+  @@unique([id, cabinetId])
+  @@unique([cabinetId, sourceKey])
+  @@index([dossierId])
+}
+
+model DocumentVersion {
+  id          String         @id @default(uuid()) @db.Uuid
+  cabinetId   String         @db.Uuid
+  documentId  String         @db.Uuid
+  numero      Int
+  nomOriginal String
+  nomInterne  String         @unique
+  mime        String
+  taille      Int
+  sha256      String         @db.Char(64)
+  statut      DocumentStatut @default(QUARANTAINE)
+  analyse     String?
+  deposeParId String?        @db.Uuid
+  createdAt   DateTime       @default(now())
+  valideeLe   DateTime?
+
+  document     Document      @relation(fields: [documentId, cabinetId], references: [id, cabinetId])
+  publications Publication[]
+
+  @@unique([documentId, numero])
+  @@index([cabinetId, statut])
+}
+
+/// Élément explicitement publié pour un client (portail, SEC-02 / COM-02).
+model Publication {
+  id         String    @id @default(uuid()) @db.Uuid
+  cabinetId  String    @db.Uuid
+  dossierId  String    @db.Uuid
+  partieId   String    @db.Uuid
+  versionId  String?   @db.Uuid
+  audienceId String?   @db.Uuid
+  publieParId String   @db.Uuid
+  publieLe   DateTime  @default(now())
+  retireLe   DateTime?
+
+  version DocumentVersion? @relation(fields: [versionId], references: [id])
+
+  @@index([partieId, dossierId])
+}
+
+model Echeance {
+  id        String         @id @default(uuid()) @db.Uuid
+  cabinetId String         @db.Uuid
+  dossierId String         @db.Uuid
+  libelle   String
+  date      DateTime?      @db.Date
+  source    String?
+  statut    EcheanceStatut @default(A_VERIFIER)
+  version   Int            @default(1)
+  createdAt DateTime       @default(now())
+
+  dossier Dossier @relation(fields: [dossierId, cabinetId], references: [id, cabinetId])
+
+  @@index([cabinetId, date])
+}
+
+model Convention {
+  id                  String         @id @default(uuid()) @db.Uuid
+  cabinetId           String         @db.Uuid
+  dossierId           String         @db.Uuid
+  type                ConventionType
+  montantCentimes     BigInt?
+  tauxHoraireCentimes BigInt?
+  /// Pourcentage en points de base (1 % = 100).
+  pourcentagePb       Int?
+  assiette            String?
+  conditions          String?
+  numeroVersion       Int            @default(1)
+  valideeLe           DateTime?
+  version             Int            @default(1)
+  createdAt           DateTime       @default(now())
+
+  dossier Dossier @relation(fields: [dossierId, cabinetId], references: [id, cabinetId])
+}
+
+model Facture {
+  id            String        @id @default(uuid()) @db.Uuid
+  cabinetId     String        @db.Uuid
+  dossierId     String        @db.Uuid
+  clientId      String        @db.Uuid
+  numero        String
+  statut        FactureStatut @default(BROUILLON)
+  devise        String        @default("MAD") @db.Char(3)
+  dateEmission  DateTime      @db.Date
+  dateEcheance  DateTime?     @db.Date
+  totalCentimes BigInt
+  version       Int           @default(1)
+  createdAt     DateTime      @default(now())
+  importLotId   String?       @db.Uuid
+  sourceKey     String?
+
+  cabinet      Cabinet               @relation(fields: [cabinetId], references: [id])
+  dossier      Dossier               @relation(fields: [dossierId, cabinetId], references: [id, cabinetId])
+  client       Partie                @relation(fields: [clientId, cabinetId], references: [id, cabinetId])
+  lignes       LigneFacture[]
+  affectations AffectationPaiement[]
+
+  @@unique([id, cabinetId])
+  @@unique([cabinetId, numero])
+  @@unique([cabinetId, sourceKey])
+  @@index([cabinetId, dateEmission])
+}
+
+model LigneFacture {
+  id                   String @id @default(uuid()) @db.Uuid
+  cabinetId            String @db.Uuid
+  factureId            String @db.Uuid
+  libelle              String
+  /// Quantité en millièmes (1,5 = 1500).
+  quantiteMilli        Int
+  prixUnitaireCentimes BigInt
+  tauxTvaPb            Int    @default(0)
+  montantHtCentimes    BigInt
+  montantTvaCentimes   BigInt
+
+  facture Facture @relation(fields: [factureId, cabinetId], references: [id, cabinetId], onDelete: Cascade)
+}
+
+model Paiement {
+  id              String         @id @default(uuid()) @db.Uuid
+  cabinetId       String         @db.Uuid
+  clientId        String?        @db.Uuid
+  montantCentimes BigInt
+  devise          String         @default("MAD") @db.Char(3)
+  /// Date effective du règlement ; nulle pour un solde historique à rapprocher.
+  dateEffective   DateTime?      @db.Date
+  mode            String
+  reference       String?
+  statut          PaiementStatut @default(VALIDE)
+  creeParId       String?        @db.Uuid
+  createdAt       DateTime       @default(now())
+  importLotId     String?        @db.Uuid
+  sourceKey       String?
+
+  cabinet      Cabinet               @relation(fields: [cabinetId], references: [id])
+  client       Partie?               @relation(fields: [clientId, cabinetId], references: [id, cabinetId])
+  affectations AffectationPaiement[]
+
+  @@unique([id, cabinetId])
+  @@unique([cabinetId, sourceKey])
+  @@index([cabinetId, dateEffective])
+}
+
+model AffectationPaiement {
+  id              String @id @default(uuid()) @db.Uuid
+  cabinetId       String @db.Uuid
+  paiementId      String @db.Uuid
+  factureId       String @db.Uuid
+  montantCentimes BigInt
+
+  paiement Paiement @relation(fields: [paiementId, cabinetId], references: [id, cabinetId], onDelete: Cascade)
+  facture  Facture  @relation(fields: [factureId, cabinetId], references: [id, cabinetId])
+
+  @@unique([paiementId, factureId])
+  @@index([factureId])
+}
+
+model Frais {
+  id              String   @id @default(uuid()) @db.Uuid
+  cabinetId       String   @db.Uuid
+  dossierId       String   @db.Uuid
+  categorie       String
+  libelle         String?
+  montantCentimes BigInt
+  devise          String   @default("MAD") @db.Char(3)
+  date            DateTime @db.Date
+  remboursable    Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  importLotId     String?  @db.Uuid
+  sourceKey       String?
+
+  dossier Dossier @relation(fields: [dossierId, cabinetId], references: [id, cabinetId])
+
+  @@unique([cabinetId, sourceKey])
+}
+
+/// File transactionnelle des notifications (COM-01) : écrite dans la même transaction que l'événement.
+model Notification {
+  id            String             @id @default(uuid()) @db.Uuid
+  cabinetId     String             @db.Uuid
+  canal         Canal
+  destinataire  String
+  evenementCle  String
+  modele        String?
+  payload       Json
+  statut        NotificationStatut @default(EN_ATTENTE)
+  tentatives    Int                @default(0)
+  derniereErreur String?
+  planifieeLe   DateTime           @default(now())
+  envoyeeLe     DateTime?
+  createdAt     DateTime           @default(now())
+
+  @@unique([cabinetId, evenementCle, destinataire, canal])
+  @@index([statut, planifieeLe])
+}
+
+/// Journal d'audit : insertion seule (déclencheurs SQL interdisant UPDATE, DELETE et TRUNCATE).
+model EvenementAudit {
+  id        BigInt   @id @default(autoincrement())
+  cabinetId String?  @db.Uuid
+  acteurId  String?  @db.Uuid
+  action    String
+  objetType String
+  objetId   String?
+  resultat  String
+  details   Json?
+  ip        String?
+  at        DateTime @default(now())
+
+  @@index([cabinetId, at])
+}
+
+model CleIdempotence {
+  id            String   @id @default(uuid()) @db.Uuid
+  cabinetId     String   @db.Uuid
+  utilisateurId String   @db.Uuid
+  cle           String
+  route         String
+  empreinte     String
+  statutHttp    Int?
+  reponse       Json?
+  createdAt     DateTime @default(now())
+
+  @@unique([cabinetId, utilisateurId, cle])
+}
+
+model ImportLot {
+  id         String       @id @default(uuid()) @db.Uuid
+  cabinetId  String       @db.Uuid
+  sourceId   String
+  empreinte  String       @db.Char(64)
+  nomSource  String?
+  statut     ImportStatut @default(EN_COURS)
+  rapport    Json
+  creeParId  String       @db.Uuid
+  createdAt  DateTime     @default(now())
+  termineLe  DateTime?
+  annuleLe   DateTime?
+
+  cabinet Cabinet @relation(fields: [cabinetId], references: [id])
+
+  @@unique([cabinetId, empreinte])
+}
