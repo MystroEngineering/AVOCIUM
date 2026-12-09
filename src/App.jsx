@@ -7,6 +7,7 @@ import DossierDetail from './DossierDetail.jsx';
 import { caseCollections, clientRoles, fileStatuses, levels, stages } from './caseModel.js';
 import { useEffect, useState } from 'react';
 import Analytics from './Analytics.jsx';
+import { downloadExport, sourceId } from './migration.js';
 import { downloadCsv, money } from './locale.js';
 import { Scale, LayoutDashboard, FolderOpen, Users, CalendarDays, Files, Receipt, Settings, Search, Plus, Eye, Send, Landmark, ClipboardList, FileText, Menu, X, Trash2, Pencil, Save, Download } from 'lucide-react';
 
@@ -368,6 +369,13 @@ export default function App() {
           <h2>إعدادات المكتب</h2>
           <div className="setting-line"><b>العملة</b><span>الدرهم المغربي</span></div>
           <div className="setting-line"><b>التخزين</b><span>محلي في المتصفح</span></div>
+          <div className="setting-line"><b>معرّف هذا الجهاز</b><span dir="ltr">{sourceId()}</span></div>
+          <button onClick={async () => {
+            try {
+              const result = await downloadExport(data);
+              setToast(`تم تصدير ${result.dossiers} ملفاً و${result.pieces} مرفقاً${result.missing ? ` — ${result.missing} مرفق غير موجود في هذا المتصفح` : ''}.`);
+            } catch { setToast('تعذر إنشاء ملف التصدير.'); }
+          }}><Download size={16}/> تصدير البيانات للترحيل</button>
           <button className="danger" onClick={() => {
             if (window.confirm('هل تريد استعادة بيانات العرض التجريبي؟ ستُحذف تعديلاتك المحلية.')) {
               setData(initial);
