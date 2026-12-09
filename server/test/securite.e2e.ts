@@ -4,6 +4,7 @@
  */
 import request from 'supertest';
 import { logger } from '../src/common/logger';
+import { StorageService } from '../src/documents/storage.service';
 import { bootstrap, Cabinet, cabinetFictif, codeFrais, connecter, Ctx, ouvrirDossier, PASSWORD, Poste, poste, secretMfa } from './helpers';
 
 let ctx: Ctx;
@@ -143,13 +144,24 @@ describe('SEC-03 — pièces', () => {
     expect((await postes.AVOCAT.upload(`/dossiers/${d1.id}/documents`, { titre: 'Gros' }, big, 'gros.pdf')).status).toBe(413);
   });
 
-  it('nom interne aléatoire et stockage chiffré : le contenu n’apparaît pas en clair sur disque', async () => {
-    const { readFile } = await import('node:fs/promises');
-    const { join } = await import('node:path');
+  it('nom interne aléatoire et stockage chiffré : le contenu n’apparaît pas en clair dans le stockage', async () => {
     const version = await ctx.prisma.documentVersion.findUniqueOrThrow({ where: { id: pieceD2 } });
     expect(version.nomInterne).toMatch(/^[0-9a-f-]{36}$/);
-    const raw = await readFile(join(process.env.STORAGE_DIR!, version.nomInterne));
+    const raw = await ctx.app.get(StorageService).raw(version.nomInterne);
+    expect(raw.length).toBeGreaterThan(CONTENU_SECRET.length);
     expect(raw.includes(Buffer.from(CONTENU_SECRET))).toBe(false);
+  });
+
+  it('services réellement utilisés : pilote de stockage et antivirus annoncés par l’environnement', async () => {
+    const storage = ctx.app.get(StorageService);
+    expect(storage.kind).toBe(process.env.TEST_S3_ENDPOINT ? 's3' : 'disque');
+    const versions = await ctx.prisma.documentVersion.findMany({ where: { analyse: { not: null } }, select: { analyse: true, statut: true } });
+    const moteur = process.env.TEST_CLAMAV_HOST ? 'clamav:' : 'simule:';
+    expect(versions.length).toBeGreaterThan(0);
+    expect(versions.every(version => version.analyse!.startsWith(moteur) || version.analyse === 'empreinte_alteree')).toBe(true);
+    // EICAR détecté par le moteur réel quand clamd est fourni (« Eicar-Test-Signature FOUND »).
+    expect(versions.some(version => version.statut === 'REJETE' && version.analyse!.startsWith(moteur))).toBe(true);
+    if (process.env.CI) expect(Boolean(process.env.TEST_S3_ENDPOINT && process.env.TEST_CLAMAV_HOST) || process.env.AVOCIUM_SERVICES === 'simules').toBe(true);
   });
 });
 

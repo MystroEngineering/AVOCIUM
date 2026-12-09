@@ -12,3 +12,18 @@ process.env.STORAGE_DIR = mkdtempSync(join(tmpdir(), 'avocium-test-storage-'));
 process.env.UPLOAD_MAX_BYTES = String(2 * 1024 * 1024);
 process.env.THROTTLE_DISABLED = '1';
 process.env.LOG_SILENT = '1';
+
+// Services réels facultatifs (CI) : stockage objet compatible S3 et antivirus clamd.
+// Sans ces variables : pilote disque et analyseur simulé (signature EICAR).
+if (process.env.TEST_S3_ENDPOINT) {
+  process.env.STORAGE_DRIVER = 's3';
+  process.env.S3_ENDPOINT = process.env.TEST_S3_ENDPOINT;
+  process.env.S3_BUCKET = process.env.TEST_S3_BUCKET || 'avocium-test';
+  process.env.S3_ACCESS_KEY_ID = process.env.TEST_S3_ACCESS_KEY_ID;
+  process.env.S3_SECRET_ACCESS_KEY = process.env.TEST_S3_SECRET_ACCESS_KEY;
+  process.env.S3_PREFIX = `test-${Date.now()}-${process.pid}/`;
+}
+if (process.env.TEST_CLAMAV_HOST) {
+  process.env.CLAMAV_HOST = process.env.TEST_CLAMAV_HOST;
+  process.env.CLAMAV_PORT = process.env.TEST_CLAMAV_PORT || '3310';
+}

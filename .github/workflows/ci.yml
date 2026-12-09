@@ -3,7 +3,11 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: ['**']
+  workflow_dispatch:
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -31,6 +35,7 @@ jobs:
       - run: npm run build
       - run: npm run test:unit
       - run: npm run test:integration
+        env: { AVOCIUM_SERVICES: simules }
       - name: Audit des dépendances de production
         run: npm audit --omit=dev --audit-level=moderate
       - name: Exercice de restauration (SEC-05) sur données fictives
@@ -48,5 +53,66 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: exercice-restauration
+          path: server/backups/exercices/
+          if-no-files-found: ignore
+
+  # SEC-03 / SOC-01 : mêmes tests d'intégration contre un vrai antivirus (clamd) et un vrai stockage objet S3,
+  # puis exercice de sauvegarde/restauration avec les pièces dans le stockage objet. Images épinglées.
+  services-reels:
+    runs-on: ubuntu-latest
+    defaults:
+      run: { working-directory: server }
+    env:
+      TEST_CLAMAV_HOST: 127.0.0.1
+      TEST_S3_ENDPOINT: http://127.0.0.1:8333
+      TEST_S3_BUCKET: avocium-ci
+      TEST_S3_ACCESS_KEY_ID: ci-avocium
+      TEST_S3_SECRET_ACCESS_KEY: ci-secret-fictif-sans-valeur
+    steps:
+      - uses: actions/checkout@v4
+      - name: Démarrer clamd et le stockage objet
+        working-directory: .
+        run: |
+          docker run -d --name clamav -p 3310:3310 clamav/clamav:1.5.5
+          mkdir -p "$RUNNER_TEMP/s3"
+          cat > "$RUNNER_TEMP/s3/s3.json" <<JSON
+          {"identities":[{"name":"avocium","credentials":[{"accessKey":"$TEST_S3_ACCESS_KEY_ID","secretKey":"$TEST_S3_SECRET_ACCESS_KEY"}],"actions":["Admin","Read","Write","List","Tagging"]}]}
+          JSON
+          docker run -d --name s3 -p 8333:8333 -v "$RUNNER_TEMP/s3:/etc/avocium" chrislusf/seaweedfs:4.57 server -s3 -s3.port=8333 -s3.config=/etc/avocium/s3.json
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: server/package-lock.json }
+      - run: npm ci
+      - run: npx prisma generate
+      - name: Attendre les services (signatures antivirus chargées, S3 prêt)
+        run: |
+          for i in $(seq 1 120); do
+            if [ "$(printf 'PING\n' | nc -w 2 127.0.0.1 3310 || true)" = "PONG" ]; then echo "clamd prêt"; break; fi
+            sleep 5
+          done
+          [ "$(printf 'PING\n' | nc -w 2 127.0.0.1 3310)" = "PONG" ] || { docker logs clamav | tail -50; exit 1; }
+          printf 'VERSION\n' | nc -w 2 127.0.0.1 3310
+          for i in $(seq 1 60); do curl -s -o /dev/null http://127.0.0.1:8333 && break; sleep 2; done
+          S3_ENDPOINT=$TEST_S3_ENDPOINT S3_BUCKET=$TEST_S3_BUCKET S3_ACCESS_KEY_ID=$TEST_S3_ACCESS_KEY_ID S3_SECRET_ACCESS_KEY=$TEST_S3_SECRET_ACCESS_KEY node scripts/s3-bucket.mjs
+      - name: Tests d'intégration avec clamd et S3
+        run: npm run test:integration
+      - name: Exercice de restauration (SEC-05) avec pièces dans le stockage objet
+        run: |
+          cp .env.example .env
+          gen() { node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"; }
+          sed -i "s#^APP_ENCRYPTION_KEY=.*#APP_ENCRYPTION_KEY=$(gen)#; s#^STORAGE_KEY=.*#STORAGE_KEY=$(gen)#; s#^BACKUP_KEY=.*#BACKUP_KEY=$(gen)#" .env
+          sed -i "s#^STORAGE_DRIVER=.*#STORAGE_DRIVER=s3#; s#^S3_ENDPOINT=.*#S3_ENDPOINT=$TEST_S3_ENDPOINT#; s#^S3_BUCKET=.*#S3_BUCKET=$TEST_S3_BUCKET#; s#^S3_ACCESS_KEY_ID=.*#S3_ACCESS_KEY_ID=$TEST_S3_ACCESS_KEY_ID#; s#^S3_SECRET_ACCESS_KEY=.*#S3_SECRET_ACCESS_KEY=$TEST_S3_SECRET_ACCESS_KEY#; s#^CLAMAV_HOST=.*#CLAMAV_HOST=127.0.0.1#" .env
+          npm run db:start
+          npm run db:migrate
+          npm run db:seed
+          npm run restore:verify
+          npm run db:stop
+      - name: Journaux des services
+        if: failure()
+        run: docker logs clamav 2>&1 | tail -80; docker logs s3 2>&1 | tail -80
+      - name: Compte rendu de restauration (stockage objet)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: exercice-restauration-s3
           path: server/backups/exercices/
           if-no-files-found: ignore

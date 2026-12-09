@@ -24,6 +24,7 @@
     "node": ">=20.19"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "3.1187.0",
     "@nestjs/common": "11.2.12",
     "@nestjs/core": "11.2.12",
     "@nestjs/platform-express": "11.2.12",
