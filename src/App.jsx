@@ -3,15 +3,22 @@ import { templateSeeds } from './templates.js';
 import { Board, Calendar, Finance, InvoiceLines } from './OfficeViews.jsx';
 import { addDays, archiveFile, courtSeeds, courtTypes, documentTypes, downloadAttachment, hearingTypes, invoiceStates, invoiceTotals, isOverdue, memoTypes, newLine, taskStates } from './office.js';
 import Dossiers, { labels as caseLabels } from './Dossiers.jsx';
+import DossierDetail from './DossierDetail.jsx';
+import { caseCollections, clientRoles, fileStatuses, levels, stages } from './caseModel.js';
 import { useEffect, useState } from 'react';
 import Analytics from './Analytics.jsx';
 import { downloadCsv, money } from './locale.js';
 import { Scale, LayoutDashboard, FolderOpen, Users, CalendarDays, Files, Receipt, Settings, Search, Plus, Eye, Send, Landmark, ClipboardList, FileText, Menu, X, Trash2, Pencil, Save, Download } from 'lucide-react';
 
 const initial={
-  courts: courtSeeds, memos: [], tasks: [], expenses: [], templates: templateSeeds,
+  courts: courtSeeds, memos: [], expenses: [], templates: templateSeeds, motions: [], legalRefs: [],
+  tasks: [{id:'TSK-001',objet:'أجل الإدلاء بمذكرة تعقيبية',dossier:'DOS-2026-001',date:'2026-12-15',statut:'نشطة',level:'premiere_instance'},{id:'TSK-002',objet:'تبليغ المدعى عليه',dossier:'DOS-2026-002',date:'2026-12-01',statut:'نشطة'}],
+  judgments: [{id:'JUD-001',dossier:'DOS-2026-004',date:'2026-10-20',outcome:'favorable',tribunal:'المحكمة الابتدائية بفاس',number:'1301/2026/218',summary:'الحكم على المشغل بأداء التعويض عن الفصل التعسفي.',level:'premiere_instance',createdAt:'2026-10-20T10:00:00.000Z'}],
+  notes: [{id:'NOT-001',dossier:'DOS-2026-001',body:'الموكل يتوفر على أصول الفواتير غير المؤداة، يجب إرفاقها بالمذكرة القادمة.',level:'premiere_instance',createdAt:'2026-11-02T09:15:00.000Z'}],
+  steps: [{id:'STE-001',dossier:'DOS-2026-001',date:'2026-09-20',title:'إيداع المقال الافتتاحي',description:'أداء الرسوم القضائية وتسجيل المقال بكتابة الضبط.',createdAt:'2026-09-20T10:00:00.000Z'},{id:'STE-002',dossier:'DOS-2026-001',date:'2026-10-05',title:'إنذار بالأداء',description:'توجيه إنذار للخصم عن طريق مفوض قضائي.',createdAt:'2026-10-05T10:00:00.000Z'}],
+  activities: [{id:'ACT-001',dossier:'DOS-2026-001',kind:'appel',text:'مكالمة مع الموكل لتأكيد مبلغ الدين.',at:'2026-11-03T11:20:00.000Z'},{id:'ACT-002',dossier:'DOS-2026-001',kind:'systeme',text:'فتح الملف',at:'2026-09-12T08:00:00.000Z'}],
   clients:[{id:'CLI-001',nom:'شركة الأطلس',type:'Personne morale',telephone:'0522 45 67 89',email:'contact@atlas.example',ville:'الدار البيضاء',dateCreation:'2026-09-01'},{id:'CLI-002',nom:'أحمد المنصوري',type:'Personne physique',telephone:'0612 34 56 78',email:'ahmed@example.com',ville:'مكناس',dateCreation:'2026-08-01'},{id:'CLI-003',nom:'فاطمة بنعلي',type:'Personne physique',telephone:'0661 22 33 44',email:'fatima@example.com',ville:'الرباط',dateCreation:'2026-10-01'},{id:'CLI-004',nom:'شركة الأمل',type:'Personne morale',telephone:'0537 88 55 22',email:'admin@alamal.example',ville:'فاس',dateCreation:'2026-05-20'}],
-  dossiers:[{id:'DOS-2026-001',objet:'نزاع تجاري – تحصيل مستحقات',client:'شركة الأطلس',type:'Commercial',tribunal:'المحكمة التجارية بالدار البيضاء',responsable:'الأستاذ كريم العلوي',statut:'En cours',ouverture:'2026-09-12',prochaine:'2026-11-24',reference:'2026/8201/1542'},{id:'DOS-2026-002',objet:'نزاع عقاري',client:'أحمد المنصوري',type:'Civil',tribunal:'المحكمة الابتدائية بمكناس',responsable:'الأستاذة سلمى الإدريسي',statut:'Audience prévue',ouverture:'2026-08-06',prochaine:'2026-11-26',reference:'2026/1101/329'},{id:'DOS-2026-003',objet:'طلاق ونفقة',client:'فاطمة بنعلي',type:'Famille',tribunal:'محكمة الأسرة بالرباط',responsable:'الأستاذ كريم العلوي',statut:'En cours',ouverture:'2026-10-01',prochaine:'2026-12-02',reference:'2026/1502/581'},{id:'DOS-2026-004',objet:'إنهاء عقد العمل',client:'شركة الأمل',type:'Social',tribunal:'المحكمة الابتدائية بفاس',responsable:'الأستاذة سلمى الإدريسي',statut:'Clôturé',ouverture:'2026-05-20',prochaine:'',reference:'2026/1301/218'}],
+  dossiers:[{id:'DOS-2026-001',objet:'نزاع تجاري – تحصيل مستحقات',client:'شركة الأطلس',type:'Commercial',tribunal:'المحكمة التجارية بالدار البيضاء',responsable:'الأستاذ كريم العلوي',statut:'En cours',ouverture:'2026-09-12',prochaine:'2026-11-24',reference:'2026/8201/1542',level:'premiere_instance',stage:'instruction',fileStatus:'audience',clientRole:'demandeur',adversaire:'شركة النور للتوزيع',chamber:'الغرفة الثالثة',judge:'ذ. محمد بناني',archiveRef:'A-14',honoraires:15000},{id:'DOS-2026-002',objet:'نزاع عقاري',client:'أحمد المنصوري',type:'Civil',tribunal:'المحكمة الابتدائية بمكناس',responsable:'الأستاذة سلمى الإدريسي',statut:'Audience prévue',ouverture:'2026-08-06',prochaine:'2026-11-26',reference:'2026/1101/329',level:'premiere_instance',stage:'instruction',fileStatus:'audience',clientRole:'defendeur',adversaire:'عبد الرحيم الفاسي',honoraires:8000},{id:'DOS-2026-003',objet:'طلاق ونفقة',client:'فاطمة بنعلي',type:'Famille',tribunal:'محكمة الأسرة بالرباط',responsable:'الأستاذ كريم العلوي',statut:'En cours',ouverture:'2026-10-01',prochaine:'2026-12-02',reference:'2026/1502/581'},{id:'DOS-2026-004',objet:'إنهاء عقد العمل',client:'شركة الأمل',type:'Social',tribunal:'المحكمة الابتدائية بفاس',responsable:'الأستاذة سلمى الإدريسي',statut:'Clôturé',ouverture:'2026-05-20',prochaine:'',reference:'2026/1301/218',level:'premiere_instance',stage:'clos',fileStatus:'archive',clientRole:'defendeur',adversaire:'يوسف الحمداوي',closedAt:'2026-11-10',result:'favorable'}],
   audiences:[{id:'AUD-001',date:'2026-11-24',heure:'09:30',dossier:'DOS-2026-001',objet:'جلسة إعداد القضية',tribunal:'المحكمة التجارية بالدار البيضاء',statut:'Programmée'},{id:'AUD-002',date:'2026-11-26',heure:'11:00',dossier:'DOS-2026-002',objet:'جلسة المرافعة',tribunal:'المحكمة الابتدائية بمكناس',statut:'Programmée'},{id:'AUD-003',date:'2026-12-02',heure:'10:00',dossier:'DOS-2026-003',objet:'جلسة الصلح',tribunal:'محكمة الأسرة بالرباط',statut:'Programmée'}],
   documents:[{id:'DOC-001',nom:'دعوى أداء.pdf',dossier:'DOS-2026-001',categorie:'Acte juridique',date:'2026-10-10'},{id:'DOC-002',nom:'عقد بيع.pdf',dossier:'DOS-2026-002',categorie:'Pièce justificative',date:'2026-09-18'},{id:'DOC-003',nom:'مذكرة الدفاع.pdf',dossier:'DOS-2026-003',categorie:'Conclusions',date:'2026-11-06'}],
   factures:[{id:'FAC-2026-001',client:'شركة الأطلس',dossier:'DOS-2026-001',montant:8500,paye:5000,date:'2026-10-15',echeance:'2026-11-01'},{id:'FAC-2026-002',client:'أحمد المنصوري',dossier:'DOS-2026-002',montant:6000,paye:6000,date:'2026-10-22'},{id:'FAC-2026-003',client:'فاطمة بنعلي',dossier:'DOS-2026-003',montant:4500,paye:1000,date:'2026-11-05',echeance:'2026-12-05'}]
@@ -27,6 +34,15 @@ Object.assign(fields, {
   tasks: [['objet'], ['dossier', '', 'dossier'], ['date', '', 'date'], ['statut', '', 'select', taskStates], ['notes', '', 'textarea']],
 });
 fields.clients.push(['cin', '', 'text']);
+fields.dossiers = [
+  ['objet'], ['description', '', 'textarea'], ['client', '', 'client'], ['clientRole', '', 'select', clientRoles],
+  ['adversaire'], ['adversaireRole', '', 'select', clientRoles],
+  ['type', '', 'select', ['Civil', 'Pénal', 'Commercial', 'Social', 'Famille', 'Administratif', 'Autre']],
+  ['level', '', 'select', levels], ['stage', '', 'select', stages], ['fileStatus', '', 'select', fileStatuses],
+  ['tribunal'], ['appealCourt'], ['chamber'], ['reference'], ['judge'], ['responsable'], ['theirRef'], ['archiveRef'],
+  ['honoraires', '', 'number'], ['statut', '', 'select', ['En cours', 'Audience prévue', 'En attente', 'Clôturé', 'Archivé']],
+  ['ouverture', '', 'date'], ['prochaine', '', 'date'],
+];
 fields.audiences = [['dossier', '', 'dossier'], ['tribunal', '', 'court'], ['date', '', 'date'], ['heure', '', 'time'], ['salle'], ['responsable'], ['hearingType', '', 'select', hearingTypes], ['statut', '', 'select', ['Programmée', 'Reportée', 'Tenue', 'Annulée']], ['objet'], ['resultat'], ['notes', '', 'textarea']];
 fields.documents = [['dossier', '', 'dossier'], ['nom'], ['categorie', '', 'select', documentTypes], ['date', '', 'date'], ['tags'], ['prive', '', 'checkbox']];
 fields.factures = [['numero'], ['invoiceStatus', '', 'select', invoiceStates], ['dossier', '', 'dossier'], ['client', '', 'client'], ['date', '', 'date'], ['echeance', '', 'date'], ['tva', '', 'number'], ['paye', '', 'number'], ['notes', '', 'textarea']];
@@ -41,6 +57,9 @@ for (const [key, keys] of Object.entries({
 })) columns[key] = keys.map(field => [field]);
 const titles = { dashboard: 'لوحة التحليلات', dossiers: 'الملفات القضائية', clients: 'الموكلون', audiences: 'الجلسات', documents: 'الوثائق', factures: 'الأتعاب والفواتير', settings: 'الإعدادات', courts: 'سجل المحاكم', memos: 'المذكرات', tasks: 'متابعة المكتب', expenses: 'مصاريف الملفات', templates: 'قوالب المستندات' };
 const fieldLabels = {
+  clientRole: 'صفة الموكل في الملف', adversaire: 'الخصوم (افصل بينهم بفاصلة)', adversaireRole: 'صفة الخصم في الملف', level: 'الدرجة',
+  stage: 'مرحلة التقاضي', fileStatus: 'وضعية الملف', appealCourt: 'محكمة الاستئناف', chamber: 'الغرفة', judge: 'القاضي المقرر',
+  theirRef: 'مرجعهم', archiveRef: 'مرجع الأرشيف', honoraires: 'الأتعاب المتفق عليها (د.م.)',
   cin: 'رقم الهوية', supplier: 'المورد', adresse: 'العنوان', notes: 'ملاحظات', salle: 'القاعة', hearingType: 'نوع الجلسة', resultat: 'النتيجة', tags: 'وسوم', prive: 'علامة السرية', fileName: 'اسم المرفق', numero: 'رقم الفاتورة', invoiceStatus: 'حالة الفاتورة', tva: 'نسبة الضريبة (%)', id: 'المرجع', objet: 'الموضوع', description: 'وصف الملف', client: 'الموكل', type: 'النوع',
   tribunal: 'المحكمة', responsable: 'المحامي المسؤول', reference: 'مرجع المحكمة', statut: 'الحالة',
   ouverture: 'تاريخ فتح الملف', prochaine: 'الجلسة المقبلة', nom: 'الاسم', telephone: 'الهاتف',
@@ -57,9 +76,15 @@ const dateToday = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Africa/Cas
 const remaining = row => Number(row.montant || 0) - Number(row.paye || 0);
 const dateKeys = ['date', 'prochaine', 'echeance', 'ouverture'];
 const storage = 'avocium-demo-v1';
-const optional = new Set(['cin', 'description', 'ouverture', 'prochaine', 'reference', 'responsable', 'telephone', 'email', 'ville', 'heure', 'tribunal', 'categorie', 'paye', 'echeance']);
+const optional = new Set(['clientRole', 'adversaire', 'adversaireRole', 'level', 'stage', 'fileStatus', 'appealCourt', 'chamber', 'judge', 'theirRef', 'archiveRef', 'honoraires', 'cin','description', 'ouverture', 'prochaine', 'reference', 'responsable', 'telephone', 'email', 'ville', 'heure', 'tribunal', 'categorie', 'paye', 'echeance']);
 const addLabels = { clients: 'موكل جديد', audiences: 'جلسة جديدة', documents: 'وثيقة جديدة', factures: 'فاتورة جديدة', courts: 'محكمة جديدة', memos: 'مذكرة جديدة', tasks: 'مهمة جديدة', expenses: 'مصروف جديد' };
 const starts = { dossiers: 'DOS', clients: 'CLI', audiences: 'AUD', documents: 'DOC', factures: 'FAC', courts: 'TRI', memos: 'MEM', tasks: 'TSK', expenses: 'EXP' };
+
+function caseFromHash() {
+  const match = window.location.hash.match(/^#\/dossiers\/([^/?#]+)/);
+  if (!match) return '';
+  try { return decodeURIComponent(match[1]); } catch { return ''; }
+}
 
 function load() {
   try {
@@ -83,9 +108,11 @@ function display(row, key) {
 export default function App() {
   const [data, setData] = useState(load);
   const [page, setPage] = useState(() => {
+    if (caseFromHash()) return 'dossiers';
     const path = window.location.pathname.slice(1);
     return Object.hasOwn(titles, path) ? path : 'dashboard';
   });
+  const [caseId, setCaseId] = useState(caseFromHash);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('');
   const [mobile, setMobile] = useState(false);
@@ -116,7 +143,24 @@ export default function App() {
     return () => window.removeEventListener('keydown', close);
   }, [modal, preview, busy]);
 
+  useEffect(() => {
+    const sync = () => {
+      const id = caseFromHash();
+      setCaseId(id);
+      if (id) { setPage('dossiers'); window.scrollTo(0, 0); }
+    };
+    window.addEventListener('hashchange', sync);
+    return () => window.removeEventListener('hashchange', sync);
+  }, []);
+
+  const openCase = id => { window.location.hash = `/dossiers/${encodeURIComponent(id)}`; };
+  const leaveCase = () => {
+    if (window.location.hash) window.history.pushState(null, '', window.location.pathname + window.location.search);
+    setCaseId('');
+  };
+
   function navigate(next, selectedFilter = '') {
+    leaveCase();
     setPage(next);
     setView(next === 'tasks' ? 'month' : next === 'memos' ? 'cards' : next === 'factures' && !selectedFilter ? 'grouped' : 'table');
     setCategory('');
@@ -127,12 +171,12 @@ export default function App() {
     setMobile(false);
   }
 
-  function start(section, row) {
+  function start(section, row, preset = {}) {
     const today = dateToday();
     setModal(section);
     setFile(null);
     const defaults = { date: today, dateCreation: today, ouverture: today, paye: 0 };
-    if (section === 'dossiers') defaults.statut = 'En cours';
+    if (section === 'dossiers') Object.assign(defaults, { statut: 'En cours', level: 'premiere_instance', stage: 'requete', fileStatus: 'preparation', clientRole: 'demandeur' });
     if (section === 'audiences') Object.assign(defaults, { statut: 'Programmée', heure: '09:00', hearingType: hearingTypes[0] });
     if (section === 'documents') defaults.categorie = documentTypes[0];
     if (section === 'courts') defaults.type = courtTypes[0];
@@ -140,7 +184,24 @@ export default function App() {
     if (section === 'expenses') defaults.categorie = expenseCategories[0];
     if (section === 'tasks') defaults.statut = taskStates[0];
     if (section === 'factures') Object.assign(defaults, { numero: `FAC-${today.slice(0, 4)}-${Date.now()}`, invoiceStatus: invoiceStates[0], echeance: addDays(today, 30), tva: 0, lines: [newLine()] });
-    setForm(row ? { ...row, ...(section === 'factures' ? { numero: row.numero || row.id, invoiceStatus: row.invoiceStatus || 'صادرة' } : {}) } : defaults);
+    setForm(row ? { ...row, ...(section === 'factures' ? { numero: row.numero || row.id, invoiceStatus: row.invoiceStatus || 'صادرة' } : {}) } : { ...defaults, ...preset });
+  }
+
+  async function removeCase(row) {
+    const related = caseCollections.flatMap(key => (data[key] || []).filter(item => item.dossier === row.id).map(item => [key, item]));
+    const hearings = related.filter(([key]) => key === 'audiences').length;
+    if (!window.confirm(`حذف الملف «${row.objet || row.id}» نهائيا؟\n\nسيحذف معه كل ما يتعلق به (${related.length} عنصرا، منها ${hearings} جلسة): الجلسات، الإجراءات، الوثائق، الأحكام، الملاحظات والفواتير.\nلا يمكن التراجع عن هذا الحذف. إذا انتهى الملف، يفضل إغلاقه بدل حذفه.`)) return;
+    try {
+      for (const [, item] of related) if (item.fileName) await archiveFile(item.id, null);
+    } catch { setToast('تعذر حذف بعض المرفقات.'); return; }
+    setData(previous => {
+      const next = { ...previous, dossiers: previous.dossiers.filter(item => item.id !== row.id).map(item => item.parent === row.id ? { ...item, parent: row.parent || '' } : item) };
+      for (const key of caseCollections) if (previous[key]) next[key] = previous[key].filter(item => item.dossier !== row.id);
+      return next;
+    });
+    setModal(null);
+    if (caseId === row.id) { window.location.hash = '/dossiers'; setCaseId(''); }
+    setToast('تم حذف الملف.');
   }
 
   function required(key) {
@@ -209,10 +270,7 @@ export default function App() {
   }
 
   async function remove(section, row) {
-    if (section === 'dossiers' && ['audiences', 'documents', 'factures', 'memos', 'tasks', 'expenses'].some(key => data[key].some(item => item.dossier === row.id))) {
-      setToast('هذا الملف مرتبط بسجلات أخرى. يمكنك أرشفته.');
-      return;
-    }
+    if (section === 'dossiers') return removeCase(row);
     if (!window.confirm('هل تريد حذف هذا السجل نهائياً؟')) return;
     if (row.fileName) {
       try { await archiveFile(row.id, null); } catch { setToast('تعذر حذف المرفق.'); return; }
@@ -247,6 +305,7 @@ export default function App() {
       && (!caseFilter || row.dossier === caseFilter);
   });
   const open = row => start(row.hearing ? 'audiences' : page, row);
+  const openDossier = caseId && data.dossiers.find(row => row.id === caseId);
   const controls = {
     audiences: [['table', 'قائمة'], ['month', 'شهر'], ['week', 'أسبوع'], ['board', 'كانبان']],
     expenses: [['table', 'جدول'], ['cards', 'بطاقات']],
@@ -286,7 +345,11 @@ export default function App() {
       {page === 'dashboard' ? <Analytics data={data} navigate={navigate}/>
         : page === 'templates' ? <Templates rows={data.templates} cases={data.dossiers} clients={data.clients}
           onChange={update => setData(previous => ({ ...previous, templates: update(previous.templates) }))}/>
-        : page === 'dossiers' ? <Dossiers data={data} selectedIds={Array.isArray(filter) ? filter : null} onCreate={() => start('dossiers')} onOpen={row => start('dossiers', row)} onExport={() => exportRows('dossiers')}/>
+        : page === 'dossiers' && openDossier ? <DossierDetail key={openDossier.id} data={data} dossier={openDossier} today={today}
+          update={change => setData(change)} notify={setToast} onBack={() => { window.location.hash = '/dossiers'; }} onOpenCase={openCase}
+          onEdit={row => start('dossiers', row)} onAdd={(section, preset) => start(section, null, preset)} onEditRow={(section, row) => start(section, row)}
+          onDeleteRow={remove} onDeleteCase={removeCase} onDownload={fetchAttachment}/>
+        : page === 'dossiers' ? <Dossiers data={data} selectedIds={Array.isArray(filter) ? filter : null} onCreate={() => start('dossiers')} onOpen={row => openCase(row.id)} onExport={() => exportRows('dossiers')}/>
         : <div className="content"><div className="page-heading"><h1>{titles[page]}</h1>
           {columns[page] && <button className="primary" onClick={() => start(page)}><Plus size={18}/>{addLabels[page]}</button>}
         </div>
@@ -356,6 +419,8 @@ export default function App() {
           <button type="button" className="icon-button" aria-label="إغلاق" disabled={busy} onClick={() => setModal(null)}><X size={20}/></button></div>
         <form onSubmit={save}><div className="form-grid">{fields[modal].map(([key, , type, options]) => {
           const selection = type === 'client' ? data.clients.map(row => row.nom) : type === 'dossier' ? data.dossiers.map(row => row.id) : type === 'court' ? [...new Set([...data.courts.map(row => row.nom), ...data.dossiers.map(row => row.tribunal)].filter(Boolean))] : options;
+          const choices = selection?.map(option => Array.isArray(option) ? option
+            : [option, type === 'dossier' ? `${option} — ${data.dossiers.find(row => row.id === option)?.objet || ''}` : type === 'select' ? translate(option) : option]);
           const value = form[key] ?? '';
           const update = event => {
             const next = event.target.value;
@@ -367,12 +432,12 @@ export default function App() {
               [key]: next,
             }));
           };
-          return <label key={key} className={['objet', 'description', 'tribunal'].includes(key) ? 'wide' : ''}>
+          return <label key={key} className={['objet', 'description', 'tribunal', 'adversaire'].includes(key) ? 'wide' : ''}>
             <span>{modal === 'documents' && key === 'nom' ? 'اسم الوثيقة' : fieldLabels[key]}</span>
-            {selection ? <select value={value} onChange={update} required={required(key)}>
+            {choices ? <select value={value} onChange={update} required={required(key)}>
               <option value="">اختر…</option>
-              {value && !selection.includes(value) && <option value={value}>{value}</option>}
-              {selection.map(option => <option key={option} value={option}>{type === 'dossier' ? `${option} — ${data.dossiers.find(row => row.id === option)?.objet || ''}` : type === 'select' ? translate(option) : option}</option>)}
+              {value && !choices.some(([option]) => option === value) && <option value={value}>{value}</option>}
+              {choices.map(([option, text]) => <option key={option} value={option}>{text}</option>)}
             </select> : type === 'checkbox' ? <input type="checkbox" checked={Boolean(value)} onChange={event => setForm(previous => ({ ...previous, [key]: event.target.checked }))}/>
               : type === 'textarea' ? <textarea dir="auto" value={value} onChange={update}/>
               : <input dir="auto" type={type || 'text'} value={value} onChange={update} required={required(key)} min={type === 'number' ? modal === 'expenses' ? 0.01 : 0 : undefined} max={key === 'tva' ? 100 : undefined} step={type === 'number' ? '0.01' : undefined}/>}
