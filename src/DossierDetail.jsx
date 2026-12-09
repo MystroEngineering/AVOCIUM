@@ -224,7 +224,7 @@ export default function DossierDetail({ data, settings, dossier, today, update, 
     ['أطراف النزاع', parties.length ? parties.map((name, index) => <span key={index} className="dd-party"><bdi>{name}</bdi>{theirRole && <small> ({label(clientRoles, theirRole)})</small>}</span>) : '—', 'wide'],
     ['المحكمة الابتدائية', dossier.tribunal], ['محكمة الاستئناف', dossier.appealCourt], ['الغرفة', dossier.chamber],
     ['رقم الملف', dossier.reference && <bdi dir="ltr">{dossier.reference}</bdi>], ['القاضي المقرر', dossier.judge],
-    ['مرجعنا', <bdi dir="ltr">{dossier.id}</bdi>], ['مرجعهم', dossier.theirRef], ['مرجع الأرشيف', dossier.archiveRef],
+    ['مرجعنا', <bdi dir="ltr">{dossier.code || dossier.id}</bdi>], ['مرجعهم', dossier.theirRef], ['مرجع الأرشيف', dossier.archiveRef],
     ['المكلفون', dossier.responsable], ['تاريخ الفتح', formatDay(dossier.ouverture)],
     ['الأتعاب المتفق عليها', dossier.honoraires ? money(dossier.honoraires) : ''],
     ...(dossier.executionNo ? [['رقم ملف التنفيذ', <bdi dir="ltr">{dossier.executionNo}</bdi>]] : []),
@@ -238,7 +238,7 @@ export default function DossierDetail({ data, settings, dossier, today, update, 
           <Badge tone="level">{label(levels, level)}</Badge>
           {dossier.type && <Badge>{typeLabel(settings, dossier.type)}</Badge>}
           {dossier.statut && <Badge>{statusLabel(settings, dossier.statut)}</Badge>}
-          <span className="dd-ourref">مرجعنا <bdi dir="ltr">{dossier.id}</bdi></span>
+          <span className="dd-ourref">مرجعنا <bdi dir="ltr">{dossier.code || dossier.id}</bdi></span>
         </div>
         <h1 dir="auto">{dossier.objet || '—'}</h1>
         <p className="dd-parties">
@@ -353,7 +353,7 @@ export default function DossierDetail({ data, settings, dossier, today, update, 
       <p className="dd-hint">استئناف أو نقض أو تنفيذ أو مسطرة موازية: أنشئ ملفا فرعيا يأخذ نفس الأطراف.</p>
       {parent && <button className="dd-row-link" onClick={() => onOpenCase(parent.id)}><span>الملف الأصلي : <bdi>{parent.id}</bdi> — {parent.objet}</span><Badge tone="level">{label(levels, caseLevel(parent))}</Badge></button>}
       {children.map(row => <button key={row.id} className="dd-row-link" onClick={() => onOpenCase(row.id)}>
-        <span><bdi>{row.id}</bdi> — {row.objet}</span><Badge tone="level">{label(levels, caseLevel(row))} · {label(stages, caseStage(row))}</Badge>
+        <span><bdi>{row.code || row.id}</bdi> — {row.objet}</span><Badge tone="level">{label(levels, caseLevel(row))} · {label(stages, caseStage(row))}</Badge>
       </button>)}
       {!children.length && <Empty>لا توجد ملفات فرعية.</Empty>}
     </Card>}

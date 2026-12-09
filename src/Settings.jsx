@@ -143,7 +143,7 @@ export default function Settings({ data, settings, onSettings, onCourts, onTempl
           <header><div><h3><Database size={17}/> البيانات</h3><p>تصدير بيانات هذا المتصفح لنقلها إلى الخادم المشترك، أو استعادة بيانات العرض.</p></div></header>
           <div className="settings-actions">
             <button type="button" className="btn btn-primary" onClick={onExport}><Download size={17}/> تصدير البيانات للترحيل</button>
-            <button type="button" className="btn btn-danger" onClick={onReset}><RotateCcw size={17}/> استعادة بيانات العرض</button>
+            {onReset && <button type="button" className="btn btn-danger" onClick={onReset}><RotateCcw size={17}/> استعادة بيانات العرض</button>}
           </div>
         </section>
       </>}

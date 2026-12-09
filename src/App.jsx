@@ -8,11 +8,14 @@ import DossierForm from './DossierForm.jsx';
 import Settings from './Settings.jsx';
 import { caseCollections, newId } from './caseModel.js';
 import { choices as settingChoices, defaultSettings, fontFamily, withDefaults } from './settings.js';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import Login from './Login.jsx';
+import { api, auth, serverMode, setCsrf } from './api.js';
+import { chargerTout, corpsCreation, fusionner, rechargerClients, rechargerDossier, SERVER_COLLECTIONS, synchroniser, Unsupported } from './server.js';
 import Analytics from './Analytics.jsx';
 import { downloadExport, sourceId } from './migration.js';
 import { downloadCsv, money } from './locale.js';
-import { Scale, LayoutDashboard, FolderOpen, Users, CalendarDays, Files, Receipt, Settings as SettingsIcon, Search, Plus, Eye, Send, Landmark, ClipboardList, FileText, Menu, X, Trash2, Pencil, Save, Download, ChevronLeft } from 'lucide-react';
+import { Scale, LayoutDashboard, FolderOpen, Users, CalendarDays, Files, Receipt, Settings as SettingsIcon, Search, Plus, Eye, Send, Landmark, ClipboardList, FileText, Menu, X, Trash2, Pencil, Save, Download, ChevronLeft, LogOut, Info } from 'lucide-react';
 
 const initial={
   settings: defaultSettings,
@@ -95,7 +98,24 @@ function nextCaseId(dossiers, today) {
   return `DOS-${year}-${String(Math.max(0, ...used) + 1).padStart(3, '0')}`;
 }
 
+/**
+ * Mode serveur : dossiers, mandants, audiences et pièces viennent de l'API ; les autres rubriques (factures, tâches,
+ * mémos, frais, modèles, paramètres) restent dans ce navigateur, sous une clé propre au cabinet, sans données de démonstration.
+ */
+const localOnly = { ...initial, tasks: [], judgments: [], notes: [], steps: [], activities: [], memos: [], expenses: [], motions: [], legalRefs: [], factures: [], dossiers: [], clients: [], audiences: [], documents: [] };
+const localKey = cabinetId => `avocium-poste-v1:${cabinetId}`;
+function loadLocal(cabinetId) {
+  try {
+    const saved = JSON.parse(localStorage.getItem(localKey(cabinetId)));
+    if (saved) return { ...localOnly, ...saved, settings: withDefaults(saved.settings), dossiers: [], clients: [], audiences: [], documents: [] };
+  } catch {}
+  return localOnly;
+}
+const roleLabels = { ASSOCIE: 'شريك', AVOCAT: 'محام', SECRETAIRE: 'كتابة', COMPTABLE: 'محاسبة', ADMIN: 'إدارة تقنية', CLIENT: 'موكل' };
+const serverPages = new Set(['dashboard', 'dossiers', 'clients', 'audiences', 'documents', 'settings']);
+
 function load() {
+  if (serverMode) return localOnly;
   try {
     const saved = JSON.parse(localStorage.getItem(storage) ?? localStorage.getItem('lexcabinet-demo-v1'));
     if (saved && ['dossiers', 'clients', 'audiences', 'documents', 'factures'].every(key => Array.isArray(saved[key]))) return { ...initial, ...saved, settings: withDefaults(saved.settings) };
@@ -119,6 +139,13 @@ function display(row, key, settings) {
 
 export default function App() {
   const [data, setData] = useState(load);
+  // Mode serveur : session (null = déconnecté, 'verification' = en cours), chargement et limites d'affichage.
+  const [session, setSession] = useState(serverMode ? 'verification' : null);
+  const [loading, setLoading] = useState(false);
+  const [limits, setLimits] = useState({});
+  const dataRef = useRef(data);
+  const queue = useRef(Promise.resolve());
+  useEffect(() => { dataRef.current = data; }, [data]);
   const [page, setPage] = useState(() => {
     if (routeFromHash().mode) return 'dossiers';
     const path = window.location.pathname.slice(1);
@@ -141,9 +168,74 @@ export default function App() {
   const [toast, setToast] = useState('');
 
   useEffect(() => {
-    try { localStorage.setItem(storage, JSON.stringify(data)); }
+    try {
+      if (!serverMode) localStorage.setItem(storage, JSON.stringify(data));
+      else if (session?.cabinetId) localStorage.setItem(localKey(session.cabinetId), JSON.stringify(Object.fromEntries(Object.entries(data).filter(([key]) => !SERVER_COLLECTIONS.includes(key)))));
+    }
     catch { setToast('تعذر حفظ البيانات في المتصفح.'); }
-  }, [data]);
+  }, [data, session]);
+
+  async function loadServer(current) {
+    setLoading(true);
+    try {
+      const loaded = await chargerTout(dateToday());
+      setLimits(loaded.limites);
+      setData({ ...loadLocal(current.cabinetId), ...loaded });
+    } catch (failure) { setToast(failure.message); }
+    finally { setLoading(false); }
+  }
+  // Reprise de session au chargement de la page (cookie HttpOnly) ; expiration signalée par api.js.
+  useEffect(() => {
+    if (!serverMode) return;
+    auth.moi().then(current => {
+      setCsrf(current.csrfToken);
+      setSession(current.etatMfa === 'OK' ? current : { ...current, partial: true });
+      if (current.etatMfa === 'OK') loadServer(current);
+    }).catch(() => setSession(null));
+    const expired = () => { setSession(null); setData(localOnly); };
+    window.addEventListener('avocium:session-expiree', expired);
+    return () => window.removeEventListener('avocium:session-expiree', expired);
+  }, []);
+
+  async function refreshAfter(result) {
+    let next = dataRef.current;
+    for (const id of result.dossiers) next = fusionner(next, id, await rechargerDossier(id));
+    if (result.clients) next = { ...next, clients: await rechargerClients() };
+    dataRef.current = next;
+    setData(next);
+  }
+
+  /**
+   * Point d'entrée unique des modifications faites à l'écran. Mode local : état + localStorage.
+   * Mode serveur : affichage immédiat, puis appels API dans l'ordre ; en cas de refus, retour à l'état
+   * précédent et rechargement depuis le serveur (aucune modification n'est perdue en silence).
+   */
+  function commit(change) {
+    if (!serverMode) return setData(change);
+    const before = dataRef.current;
+    const after = typeof change === 'function' ? change(before) : change;
+    dataRef.current = after;
+    setData(after);
+    queue.current = queue.current.then(async () => {
+      try { await refreshAfter(await synchroniser(before, after, after.settings)); }
+      catch (failure) {
+        dataRef.current = before;
+        setData(before);
+        setToast(failure instanceof Unsupported ? failure.message : failure.message || 'تعذر حفظ التعديل على الخادم.');
+        if (!(failure instanceof Unsupported)) await loadServer(session);
+      }
+    });
+    return queue.current;
+  }
+
+  // Fiche ouverte : chargement du détail (procédure, parties, audiences et pièces du dossier).
+  useEffect(() => {
+    if (!serverMode || !route.id || session?.etatMfa !== 'OK') return;
+    const row = dataRef.current.dossiers.find(item => item.id === route.id);
+    if (row?._full) return;
+    rechargerDossier(route.id).then(loaded => { const next = fusionner(dataRef.current, route.id, loaded); dataRef.current = next; setData(next); })
+      .catch(failure => setToast(failure.message));
+  }, [route.id, session, loading]);
   useEffect(() => {
     if (!toast) return;
     const timer = setTimeout(() => setToast(''), 3800);
@@ -179,6 +271,7 @@ export default function App() {
    * Les pièces sont écrites d'abord ; en cas d'échec rien n'est enregistré et le formulaire garde la saisie.
    */
   async function saveCase({ record, newClient, attachments }) {
+    if (serverMode) return saveCaseServer({ record, newClient, attachments });
     const today = dateToday();
     const isNew = !record.id;
     const id = record.id || nextCaseId(data.dossiers, today);
@@ -206,6 +299,52 @@ export default function App() {
     setToast(isNew ? 'تم إنشاء الملف.' : 'تم حفظ التعديلات.');
     openCase(id);
     return true;
+  }
+
+  /** Enregistrement sur le serveur : dossier (avec client, adversaires, juridiction), audience prévue, puis pièces. */
+  async function saveCaseServer({ record, newClient, attachments }) {
+    let id = record.id;
+    try {
+      if (!id) {
+        id = (await api.post('/dossiers', corpsCreation(record, dataRef.current, data.settings, newClient))).id;
+        if (record.prochaine) await api.post(`/dossiers/${id}/audiences`, { date: record.prochaine, ...(record.tribunal ? { tribunal: record.tribunal } : {}) });
+      } else {
+        let base = dataRef.current;
+        if (newClient) {
+          await api.post('/parties', { type: newClient.type === 'Personne morale' ? 'MORALE' : 'PHYSIQUE', nom: newClient.nom, ...(newClient.cin ? { identifiant: newClient.cin } : {}), ...(newClient.telephone ? { telephone: newClient.telephone } : {}), ...(newClient.email ? { email: newClient.email } : {}), ...(newClient.ville ? { adresse: newClient.ville } : {}) });
+          base = { ...base, clients: await rechargerClients() };
+        }
+        const previous = base.dossiers.find(row => row.id === id);
+        const next = { ...previous, ...record, client: newClient ? newClient.nom : record.client };
+        await synchroniser(base, { ...base, dossiers: base.dossiers.map(row => row.id === id ? next : row) }, data.settings);
+      }
+    } catch (failure) {
+      setToast(failure.message || 'تعذر حفظ الملف على الخادم. ما زالت بياناتك في النموذج.');
+      if (record.id) await loadServer(session);
+      return false;
+    }
+    const failed = [];
+    for (const item of attachments) {
+      try { await api.upload(`/dossiers/${id}/documents`, { titre: item.nom.trim() || item.file.name, categorie: item.categorie || 'مرفق', confidentiel: 'false' }, item.file); }
+      catch (failure) { failed.push(`${item.file.name} (${failure.message})`); }
+    }
+    let next = fusionner(dataRef.current, id, await rechargerDossier(id));
+    if (newClient) next = { ...next, clients: await rechargerClients() };
+    const now = new Date().toISOString();
+    const log = text => ({ id: newId('ACT'), dossier: id, kind: 'systeme', text, at: now });
+    next = { ...next, activities: [log(record.id ? 'تعديل معلومات الملف' : 'فتح الملف'), ...(attachments.length - failed.length ? [log(`إرفاق ${attachments.length - failed.length} وثيقة (قيد الفحص الأمني)`)] : []), ...(next.activities || [])] };
+    dataRef.current = next;
+    setData(next);
+    setToast(failed.length ? `تم حفظ الملف، لكن تعذر رفع: ${failed.join('، ')}. أعد إرفاقها من تبويب الوثائق.` : record.id ? 'تم حفظ التعديلات.' : 'تم إنشاء الملف.');
+    openCase(id);
+    return true;
+  }
+
+  async function logout() {
+    try { await auth.deconnexion(); } catch {}
+    setSession(null);
+    setData(localOnly);
+    setCsrf('');
   }
 
   function navigate(next, selectedFilter = '') {
@@ -236,6 +375,7 @@ export default function App() {
   }
 
   async function removeCase(row) {
+    if (serverMode) { setToast('حذف الملفات غير متاح في وضع الخادم؛ أغلق الملف أو أرشفه بدلا من ذلك.'); return; }
     const related = caseCollections.flatMap(key => (data[key] || []).filter(item => item.dossier === row.id).map(item => [key, item]));
     const hearings = related.filter(([key]) => key === 'audiences').length;
     if (!window.confirm(`حذف الملف «${row.objet || row.id}» نهائيا؟\n\nسيحذف معه كل ما يتعلق به (${related.length} عنصرا، منها ${hearings} جلسة): الجلسات، الإجراءات، الوثائق، الأحكام، الملاحظات والفواتير.\nلا يمكن التراجع عن هذا الحذف. إذا انتهى الملف، يفضل إغلاقه بدل حذفه.`)) return;
@@ -306,12 +446,24 @@ export default function App() {
         return;
       } finally { setBusy(false); }
     }
-    setData(previous => ({ ...previous, [modal]: form.id ? previous[modal].map(row => row.id === form.id ? record : row) : [record, ...previous[modal]] }));
+    commit(previous => ({ ...previous, [modal]: form.id ? previous[modal].map(row => row.id === form.id ? record : row) : [record, ...previous[modal]] }));
     setModal(null);
-    setToast('تم الحفظ.');
+    setToast(serverMode && SERVER_COLLECTIONS.includes(modal) ? 'جارٍ الحفظ على الخادم…' : 'تم الحفظ.');
   }
 
   async function fetchAttachment(row) {
+    if (serverMode && row._versionId) {
+      try {
+        const blob = await api.blob(`/documents/versions/${row._versionId}/contenu`);
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = row.fileName || row.nom;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      } catch (failure) { setToast(failure.message); }
+      return;
+    }
     try {
       if (!await downloadAttachment(row.id, row.fileName)) setToast('المرفق غير متاح في هذا المتصفح.');
     } catch { setToast('تعذر تنزيل المرفق.'); }
@@ -323,9 +475,9 @@ export default function App() {
     if (row.fileName) {
       try { await archiveFile(row.id, null); } catch { setToast('تعذر حذف المرفق.'); return; }
     }
-    setData(previous => ({ ...previous, [section]: previous[section].filter(item => item.id !== row.id) }));
+    commit(previous => ({ ...previous, [section]: previous[section].filter(item => item.id !== row.id) }));
     setModal(null);
-    setToast('تم الحذف.');
+    setToast(serverMode && SERVER_COLLECTIONS.includes(section) ? 'جارٍ الحذف على الخادم…' : 'تم الحذف.');
   }
 
   function exportRows(section, rows = data[section]) {
@@ -382,6 +534,15 @@ export default function App() {
   if (page === 'dossiers' && route.mode === 'edit' && openDossier) crumbs.push(['تعديل الملف']);
   if (page === 'dossiers' && route.mode === 'new') crumbs.push(['ملف جديد']);
 
+  if (serverMode && (session === 'verification' || loading && !data.dossiers.length)) {
+    return <div className="login-page" dir="rtl" style={{ '--font': fontFamily(data.settings) }}><p className="login-hint" role="status">جارٍ تحميل بيانات المكتب…</p></div>;
+  }
+  if (serverMode && (!session || session.partial)) {
+    return <div className="arabic-shell" style={{ '--font': fontFamily(data.settings) }}>
+      <Login initial={session?.partial ? session : null} onSession={current => { setSession(current); loadServer(current); }}/>
+    </div>;
+  }
+
   return <div className="shell arabic-shell" dir="rtl" style={{ '--font': fontFamily(data.settings) }}>
     <aside className={`sidebar ${mobile ? 'open' : ''}`} dir="rtl" aria-label="القائمة الرئيسية">
       <div className="brand"><div className="brand-icon"><Scale size={26}/></div>
@@ -391,7 +552,10 @@ export default function App() {
       <nav>{nav.map(([id, , Icon]) => <button key={id} className={`nav-item ${page === id ? 'active' : ''}`} aria-current={page === id ? 'page' : undefined} onClick={() => navigate(id)}>
         <Icon size={19}/><span>{id === 'dashboard' ? 'لوحة التحكم' : titles[id]}</span>
       </button>)}</nav>
-      <div className="side-bottom"><div className="profile"><div className="avatar">م</div><div><b>إدارة المكتب</b><small>وضع تجريبي</small></div></div></div>
+      <div className="side-bottom">{serverMode
+        ? <div className="profile"><div className="avatar">{session.utilisateur?.nom?.[0] || 'م'}</div><div><b dir="auto">{session.utilisateur?.nom}</b><small>{roleLabels[session.role] || session.role}</small></div>
+          <button className="icon-button logout" aria-label="تسجيل الخروج" title="تسجيل الخروج" onClick={logout}><LogOut size={18}/></button></div>
+        : <div className="profile"><div className="avatar">م</div><div><b>إدارة المكتب</b><small>وضع تجريبي</small></div></div>}</div>
     </aside>
     <main className="main" dir="rtl">
       <header className="topbar">
@@ -402,7 +566,7 @@ export default function App() {
               : <a href={href} dir="auto" onClick={event => { event.preventDefault(); go(); }}>{text}</a>}
           </li>)}</ol></nav>
         </div>
-        <span className="demo-label">وضع تجريبي</span>
+        <span className={serverMode ? 'demo-label server-label' : 'demo-label'}>{serverMode ? 'متصل بخادم المكتب' : 'وضع تجريبي'}</span>
       </header>
       {page === 'dashboard' ? <Analytics data={data} navigate={navigate}/>
         : page === 'templates' ? <Templates rows={data.templates} cases={data.dossiers} clients={data.clients}
@@ -412,7 +576,7 @@ export default function App() {
         : page === 'dossiers' && route.mode === 'edit' && openDossier ? <DossierForm key={openDossier.id} data={data} settings={data.settings} dossier={openDossier} today={today}
           onSave={saveCase} onCancel={() => openCase(openDossier.id)}/>
         : page === 'dossiers' && openDossier ? <DossierDetail key={openDossier.id} data={data} settings={data.settings} dossier={openDossier} today={today}
-          update={change => setData(change)} notify={setToast} onOpenCase={openCase}
+          update={commit} notify={setToast} onOpenCase={openCase}
           onEdit={editCase} onAdd={(section, preset) => start(section, null, preset)} onEditRow={(section, row) => start(section, row)}
           onDeleteRow={remove} onDeleteCase={removeCase} onDownload={fetchAttachment}/>
         : page === 'dossiers' ? <Dossiers data={data} settings={data.settings} today={today} selectedIds={Array.isArray(filter) ? filter : null} onCreate={newCase} onOpen={row => openCase(row.id)} onExport={() => exportRows('dossiers')}/>
@@ -428,12 +592,13 @@ export default function App() {
                 setToast(`تم تصدير ${result.dossiers} ملفاً و${result.pieces} مرفقاً${result.missing ? ` — ${result.missing} مرفق غير موجود في هذا المتصفح` : ''}.`);
               } catch { setToast('تعذر إنشاء ملف التصدير.'); }
             }}
-            onReset={() => {
+            onReset={serverMode ? undefined : () => {
               if (window.confirm('هل تريد استعادة بيانات العرض التجريبي؟ ستُحذف تعديلاتك المحلية.')) { setData(initial); setToast('تمت استعادة بيانات العرض.'); }
             }}/></div>
         : <div className="content"><div className="page-heading"><h1>{titles[page]}</h1>
           {columns[page] && <button className="primary" onClick={() => start(page)}><Plus size={18}/>{addLabels[page]}</button>}
         </div>
+        {serverMode && !serverPages.has(page) && <p className="local-notice" role="note"><Info size={16}/> هذه البيانات محفوظة في هذا المتصفح فقط في هذه المرحلة؛ لا يراها باقي أعضاء المكتب.</p>}
         {page === 'expenses' && <div className="office-metrics">
           <article><span>إجمالي المصاريف</span><strong>{money(shown.reduce((total, row) => total + Math.round(Number(row.montant) * 100), 0) / 100)}</strong></article>
           <article><span>عدد المصاريف</span><strong>{shown.length}</strong></article>
@@ -491,7 +656,7 @@ export default function App() {
         <form onSubmit={save}><div className="form-grid">{fields[modal].map(([key, , type, options]) => {
           const selection = modal === 'documents' && key === 'categorie' ? settingChoices(data.settings.documentCategories, form[key]) : type === 'client' ? data.clients.map(row => row.nom) : type === 'dossier' ? data.dossiers.map(row => row.id) : type === 'court' ? [...new Set([...data.courts.map(row => row.nom), ...data.dossiers.map(row => row.tribunal)].filter(Boolean))] : options;
           const choices = selection?.map(option => Array.isArray(option) ? option
-            : [option, type === 'dossier' ? `${option} — ${data.dossiers.find(row => row.id === option)?.objet || ''}` : type === 'select' ? translate(option) : option]);
+            : [option, type === 'dossier' ? `${data.dossiers.find(row => row.id === option)?.code || option} — ${data.dossiers.find(row => row.id === option)?.objet || ''}` : type === 'select' ? translate(option) : option]);
           const value = form[key] ?? '';
           const update = event => {
             const next = event.target.value;

@@ -68,3 +68,15 @@ export async function downloadAttachment(id, name) {
     return true;
   } finally { db.close(); }
 }
+
+/** Contenu d'une pièce gardée dans ce navigateur (null si absente). */
+export async function readAttachment(id) {
+  const db = await openFiles();
+  try {
+    return await new Promise((resolve, reject) => {
+      const request = db.transaction('attachments').objectStore('attachments').get(id);
+      request.onsuccess = () => resolve(request.result || null);
+      request.onerror = () => reject(request.error);
+    });
+  } finally { db.close(); }
+}

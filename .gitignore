@@ -3,4 +3,6 @@ dist/
 .env
 .env.*
 !.env.example
+# Configuration publique du mode serveur (aucun secret : chemin de l’API seulement).
+!.env.serveur
 .DS_Store

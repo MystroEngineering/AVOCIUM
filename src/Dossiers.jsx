@@ -63,11 +63,11 @@ export default function Dossiers({ data, settings, today, onOpen, onCreate, onEx
     {rows.length === 0 ? <p className="case-empty" role="status">لا توجد ملفات مطابقة.</p>
       : view === 'table' ? <div className="case-table"><table>
         <thead><tr>{['رقم الملف', 'موضوع الملف', 'الموكل', 'المحكمة', 'الحالة', 'الجلسة المقبلة', ''].map((label, index) => <th key={index} scope="col">{label || <span className="sr-only">الإجراء</span>}</th>)}</tr></thead>
-        <tbody>{rows.map(d => <tr key={d.id}><td><b className="ref-value">{d.reference || d.id}</b>{d.reference && <small className="ref-value">{d.id}</small>}</td><td dir="auto"><b>{d.objet}</b></td><td dir="auto">{d.client}</td>
+        <tbody>{rows.map(d => <tr key={d.id}><td><b className="ref-value">{d.reference || d.code || d.id}</b>{d.reference && <small className="ref-value">{d.code || d.id}</small>}</td><td dir="auto"><b>{d.objet}</b></td><td dir="auto">{d.client}</td>
           <td dir="auto">{d.tribunal || '—'}</td><td><span className="status" data-group={group(d.statut)}>{statusLabel(settings, d.statut)}</span></td><td><bdi dir="ltr" className="hearing-date" data-soon={soon(d.prochaine)}>{formatDate(d.prochaine)}</bdi></td><td>{open(d)}</td></tr>)}</tbody>
       </table></div>
       : <div className="case-grid">{rows.map(d => <article className="case-card" data-tone={group(d.statut)} key={d.id}>
-        <div className="case-card-meta"><span className="case-card-ref">رقم الملف <bdi dir="ltr">{d.reference || d.id}</bdi></span><span>{statusLabel(settings, d.statut)}</span></div>
+        <div className="case-card-meta"><span className="case-card-ref">رقم الملف <bdi dir="ltr">{d.reference || d.code || d.id}</bdi></span><span>{statusLabel(settings, d.statut)}</span></div>
         <h2 dir="auto">{d.objet}</h2>
         {d.description && <p className="case-description" dir="auto">{d.description}</p>}
         {d.type && <span className="case-type">{typeLabel(settings, d.type)}</span>}
