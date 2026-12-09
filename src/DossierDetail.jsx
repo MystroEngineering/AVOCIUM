@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import {
-  ArrowRight, BookOpen, CalendarDays, Check, Copy, Download, FileText, Gavel, GitBranch, Hammer,
-  Lock, MessageCircle, Pencil, Plus, Receipt, Save, Scale, Trash2, Unlock, X,
+  BookOpen, CalendarDays, Check, Copy, Download, FileText, Gavel, GitBranch, Hammer, Hash,
+  Lock, MessageCircle, Pencil, Plus, Receipt, Save, Scale, Trash2, Unlock, User, UserCheck, X,
 } from 'lucide-react';
+import { statusLabel, typeLabel } from './settings.js';
 import { money } from './locale.js';
 import { billable } from './office.js';
 import {
@@ -75,7 +76,7 @@ function Entries({ title, rows, placeholder, onAdd, onDelete, dossier }) {
   </Card>;
 }
 
-export default function DossierDetail({ data, dossier, today, update, notify, onBack, onOpenCase, onEdit, onAdd, onEditRow, onDeleteRow, onDeleteCase, onDownload }) {
+export default function DossierDetail({ data, settings, dossier, today, update, notify, onOpenCase, onEdit, onAdd, onEditRow, onDeleteRow, onDeleteCase, onDownload }) {
   const [tab, setTab] = useState('overview');
   const [levelFilter, setLevelFilter] = useState('all');
   const [taskView, setTaskView] = useState('todo');
@@ -116,6 +117,8 @@ export default function DossierDetail({ data, dossier, today, update, notify, on
   const spent = expenses.reduce((sum, row) => sum + Number(row.montant || 0), 0);
   const parties = adversaries(dossier);
   const theirRole = dossier.adversaireRole || opposingRole(dossier.clientRole);
+  const daysToHearing = nextHearing ? Math.round((new Date(nextHearing.date + 'T00:00:00Z') - new Date(today + 'T00:00:00Z')) / 86400000) : null;
+  const addHearing = () => onAdd('audiences', preset({ tribunal: dossier.tribunal || '', responsable: dossier.responsable || '' }));
 
   const activity = (text, kind = 'systeme', caseId = dossier.id) => ({ id: newId('ACT'), dossier: caseId, kind, text, at: new Date().toISOString() });
   const patch = (changes, logText) => update(previous => ({
@@ -218,10 +221,10 @@ export default function DossierDetail({ data, dossier, today, update, notify, on
   const info = [
     ['الموكل', <>{dossier.client || '—'}{client?.telephone && <small> · <bdi dir="ltr">{client.telephone}</bdi></small>}</>],
     ['صفة الموكل في الملف', label(clientRoles, dossier.clientRole)],
-    ['أطراف النزاع', parties.length ? parties.map((name, index) => <span key={index} className="dd-party">{name}{theirRole && <small> ({label(clientRoles, theirRole)})</small>}</span>) : '—', 'wide'],
+    ['أطراف النزاع', parties.length ? parties.map((name, index) => <span key={index} className="dd-party"><bdi>{name}</bdi>{theirRole && <small> ({label(clientRoles, theirRole)})</small>}</span>) : '—', 'wide'],
     ['المحكمة الابتدائية', dossier.tribunal], ['محكمة الاستئناف', dossier.appealCourt], ['الغرفة', dossier.chamber],
     ['رقم الملف', dossier.reference && <bdi dir="ltr">{dossier.reference}</bdi>], ['القاضي المقرر', dossier.judge],
-    ['مرجعنا', <bdi>{dossier.id}</bdi>], ['مرجعهم', dossier.theirRef], ['مرجع الأرشيف', dossier.archiveRef],
+    ['مرجعنا', <bdi dir="ltr">{dossier.id}</bdi>], ['مرجعهم', dossier.theirRef], ['مرجع الأرشيف', dossier.archiveRef],
     ['المكلفون', dossier.responsable], ['تاريخ الفتح', formatDay(dossier.ouverture)],
     ['الأتعاب المتفق عليها', dossier.honoraires ? money(dossier.honoraires) : ''],
     ...(dossier.executionNo ? [['رقم ملف التنفيذ', <bdi dir="ltr">{dossier.executionNo}</bdi>]] : []),
@@ -229,38 +232,51 @@ export default function DossierDetail({ data, dossier, today, update, notify, on
   const chain = [parent, dossier, ...children].filter(Boolean);
 
   return <section className="case-workspace dd" lang="ar" dir="rtl">
-    <button className="dd-back" onClick={onBack}><ArrowRight size={16}/> الملفات</button>
-
     <div className="dd-head">
       <div className="dd-title">
         <div className="dd-meta">
-          <span title="مرجعنا">#<bdi>{dossier.id}</bdi></span>
-          <select aria-label="وضعية الملف" className="dd-status" value={dossier.fileStatus || ''} onChange={event => patch({ fileStatus: event.target.value }, `وضعية الملف: ${label(fileStatuses, event.target.value)}`)}>
-            {!dossier.fileStatus && <option value="">وضعية الملف</option>}
-            {fileStatuses.map(([value, name]) => <option key={value} value={value}>{name}</option>)}
-          </select>
           <Badge tone="level">{label(levels, level)}</Badge>
-          {dossier.type && <Badge>{label([['Civil', 'مدني'], ['Pénal', 'جنائي'], ['Commercial', 'تجاري'], ['Social', 'اجتماعي'], ['Famille', 'أسرة'], ['Administratif', 'إداري'], ['Immobilier', 'عقاري'], ['Autre', 'أخرى']], dossier.type)}</Badge>}
-          {dossier.reference && <bdi dir="ltr" className="dd-number">{dossier.reference}</bdi>}
+          {dossier.type && <Badge>{typeLabel(settings, dossier.type)}</Badge>}
+          {dossier.statut && <Badge>{statusLabel(settings, dossier.statut)}</Badge>}
+          <span className="dd-ourref">مرجعنا <bdi dir="ltr">{dossier.id}</bdi></span>
         </div>
         <h1 dir="auto">{dossier.objet || '—'}</h1>
         <p className="dd-parties">
           <b>{dossier.client || '—'}</b>{dossier.clientRole && <small> ({label(clientRoles, dossier.clientRole)})</small>}
           <span className="dd-versus">في مواجهة</span>
-          {parties.length ? parties.join('، ') : '—'}{parties.length > 0 && theirRole && <small> ({label(clientRoles, theirRole)})</small>}
+          {parties.length ? parties.map((name, index) => <span key={index}>{index > 0 && '، '}<bdi>{name}</bdi></span>) : '—'}{parties.length > 0 && theirRole && <small> ({label(clientRoles, theirRole)})</small>}
         </p>
       </div>
       <div className="dd-actions">
+        {!closed && <button className="primary" onClick={addHearing}><CalendarDays size={17}/> إضافة جلسة</button>}
+        <button className="outline" onClick={() => onEdit(dossier)}><Pencil size={16}/> تعديل</button>
         {!closed && <button className="outline" onClick={() => setDialog('judgment')}><Gavel size={16}/> تسجيل حكم</button>}
         {!closed && level === 'premiere_instance' && judgments.length > 0 && <button className="outline" onClick={() => createSubCase('appel')}><GitBranch size={16}/> الطعن بالاستئناف</button>}
         {!closed && level === 'appel' && judgments.length > 0 && <button className="outline" onClick={() => createSubCase('cassation')}><Scale size={16}/> الطعن بالنقض</button>}
         {!closed && judgments.length > 0 && stage !== 'execution' && <button className="outline" onClick={() => setDialog('exec')}><Hammer size={16}/> الانتقال إلى التنفيذ</button>}
         {closed ? <button className="outline" onClick={() => patch({ stage: 'instruction', statut: 'En cours', fileStatus: 'audience', closedAt: '', closeReason: '', result: '' }, 'إعادة فتح الملف')}><Unlock size={16}/> إعادة الفتح</button>
           : <button className="outline" onClick={() => setDialog('close')}><Lock size={16}/> إغلاق الملف</button>}
-        <button className="outline" onClick={() => onEdit(dossier)}><Pencil size={16}/> تعديل</button>
         <button className="danger dd-delete" aria-label="حذف الملف" onClick={() => onDeleteCase(dossier)}><Trash2 size={16}/></button>
       </div>
     </div>
+
+    <dl className="keyfacts" aria-label="المعلومات الأساسية للملف">
+      <div className="keyfact"><dt><Hash size={15} aria-hidden="true"/> رقم الملف بالمحكمة</dt>
+        <dd><span className="keyfact-value"><bdi dir="ltr">{dossier.reference || '—'}</bdi></span><span className="keyfact-sub">{dossier.tribunal || 'المحكمة غير محددة'}</span></dd></div>
+      <div className="keyfact"><dt><User size={15} aria-hidden="true"/> الموكل</dt>
+        <dd><span className="keyfact-value" dir="auto">{dossier.client || '—'}</span><span className="keyfact-sub">{label(clientRoles, dossier.clientRole)}{client?.telephone && <> · <bdi dir="ltr">{client.telephone}</bdi></>}</span></dd></div>
+      <div className="keyfact"><dt><FileText size={15} aria-hidden="true"/> وضعية الملف</dt>
+        <dd><select aria-label="وضعية الملف" className="dd-status" value={dossier.fileStatus || ''} onChange={event => patch({ fileStatus: event.target.value }, `وضعية الملف: ${label(fileStatuses, event.target.value)}`)}>
+          {!dossier.fileStatus && <option value="">غير محددة</option>}
+          {fileStatuses.map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+        </select><span className="keyfact-sub">{label(stages, stage)}</span></dd></div>
+      <div className="keyfact" data-tone="hearing" data-soon={daysToHearing !== null && daysToHearing <= 7}><dt><CalendarDays size={15} aria-hidden="true"/> الجلسة المقبلة</dt>
+        <dd>{nextHearing ? <><span className="keyfact-value"><bdi dir="ltr">{formatDay(nextHearing.date)}</bdi>{nextHearing.heure && <> · <bdi dir="ltr">{nextHearing.heure}</bdi></>}</span>
+          <span className="keyfact-sub">{daysToHearing === 0 ? 'اليوم' : daysToHearing === 1 ? 'غدا' : `بعد ${daysToHearing} يوما`}{(nextHearing.tribunal || dossier.tribunal) && ` · ${nextHearing.tribunal || dossier.tribunal}`}</span></>
+          : <><span className="keyfact-value">لا توجد جلسة مبرمجة</span>{!closed && <button className="dd-link" onClick={addHearing}><Plus size={14}/> برمجة جلسة</button>}</>}</dd></div>
+      <div className="keyfact"><dt><UserCheck size={15} aria-hidden="true"/> المحامي المسؤول</dt>
+        <dd><span className="keyfact-value" dir="auto">{dossier.responsable || '—'}</span>{dossier.judge && <span className="keyfact-sub">القاضي المقرر: {dossier.judge}</span>}</dd></div>
+    </dl>
 
     {closed && <div className="dd-closed"><Lock size={16}/> ملف مغلق — {formatDay(dossier.closedAt)}{dossier.closeReason && ` · ${dossier.closeReason}`} {dossier.result && <Badge tone={dossier.result}>{label(outcomes, dossier.result)}</Badge>}</div>}
 
@@ -313,7 +329,7 @@ export default function DossierDetail({ data, dossier, today, update, notify, on
             <span>{nextHearing.tribunal}{nextHearing.salle && ` · القاعة ${nextHearing.salle}`}</span>
             <button className="outline" onClick={remindClient}><MessageCircle size={15}/> تذكير الموكل</button>
           </div> : <Empty>لا توجد جلسة مبرمجة.</Empty>}
-          {addButton('إضافة جلسة', () => onAdd('audiences', preset({ tribunal: dossier.tribunal || '', responsable: dossier.responsable || '' })))}
+          {!closed && addButton('إضافة جلسة', addHearing)}
         </Card>
         <Card title="آجال قانونية للمراقبة" icon={FileText}>
           {openTasks.length ? <ul className="dd-deadlines">{openTasks.slice(0, 5).map(row => <li key={row.id} data-late={row.date && row.date < today}>

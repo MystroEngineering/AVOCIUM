@@ -4,14 +4,18 @@ import { Board, Calendar, Finance, InvoiceLines } from './OfficeViews.jsx';
 import { addDays, archiveFile, courtSeeds, courtTypes, documentTypes, downloadAttachment, hearingTypes, invoiceStates, invoiceTotals, isOverdue, memoTypes, newLine, taskStates } from './office.js';
 import Dossiers, { labels as caseLabels } from './Dossiers.jsx';
 import DossierDetail from './DossierDetail.jsx';
-import { caseCollections, clientRoles, fileStatuses, levels, stages } from './caseModel.js';
+import DossierForm from './DossierForm.jsx';
+import Settings from './Settings.jsx';
+import { caseCollections, newId } from './caseModel.js';
+import { choices as settingChoices, defaultSettings, withDefaults } from './settings.js';
 import { useEffect, useState } from 'react';
 import Analytics from './Analytics.jsx';
 import { downloadExport, sourceId } from './migration.js';
 import { downloadCsv, money } from './locale.js';
-import { Scale, LayoutDashboard, FolderOpen, Users, CalendarDays, Files, Receipt, Settings, Search, Plus, Eye, Send, Landmark, ClipboardList, FileText, Menu, X, Trash2, Pencil, Save, Download } from 'lucide-react';
+import { Scale, LayoutDashboard, FolderOpen, Users, CalendarDays, Files, Receipt, Settings as SettingsIcon, Search, Plus, Eye, Send, Landmark, ClipboardList, FileText, Menu, X, Trash2, Pencil, Save, Download, ChevronLeft } from 'lucide-react';
 
 const initial={
+  settings: defaultSettings,
   courts: courtSeeds, memos: [], expenses: [], templates: templateSeeds, motions: [], legalRefs: [],
   tasks: [{id:'TSK-001',objet:'أجل الإدلاء بمذكرة تعقيبية',dossier:'DOS-2026-001',date:'2026-12-15',statut:'نشطة',level:'premiere_instance'},{id:'TSK-002',objet:'تبليغ المدعى عليه',dossier:'DOS-2026-002',date:'2026-12-01',statut:'نشطة'}],
   judgments: [{id:'JUD-001',dossier:'DOS-2026-004',date:'2026-10-20',outcome:'favorable',tribunal:'المحكمة الابتدائية بفاس',number:'1301/2026/218',summary:'الحكم على المشغل بأداء التعويض عن الفصل التعسفي.',level:'premiere_instance',createdAt:'2026-10-20T10:00:00.000Z'}],
@@ -24,7 +28,7 @@ const initial={
   documents:[{id:'DOC-001',nom:'دعوى أداء.pdf',dossier:'DOS-2026-001',categorie:'Acte juridique',date:'2026-10-10'},{id:'DOC-002',nom:'عقد بيع.pdf',dossier:'DOS-2026-002',categorie:'Pièce justificative',date:'2026-09-18'},{id:'DOC-003',nom:'مذكرة الدفاع.pdf',dossier:'DOS-2026-003',categorie:'Conclusions',date:'2026-11-06'}],
   factures:[{id:'FAC-2026-001',client:'شركة الأطلس',dossier:'DOS-2026-001',montant:8500,paye:5000,date:'2026-10-15',echeance:'2026-11-01'},{id:'FAC-2026-002',client:'أحمد المنصوري',dossier:'DOS-2026-002',montant:6000,paye:6000,date:'2026-10-22'},{id:'FAC-2026-003',client:'فاطمة بنعلي',dossier:'DOS-2026-003',montant:4500,paye:1000,date:'2026-11-05',echeance:'2026-12-05'}]
 };
-const nav=[['dashboard','Tableau de bord',LayoutDashboard],['dossiers','Dossiers judiciaires',FolderOpen],['clients','Clients & mandants',Users],['audiences','Audiences',CalendarDays],['documents','Documents',Files],['factures','Honoraires & factures',Receipt],['memos','',FileText],['courts','',Landmark],['tasks','',ClipboardList],['expenses','',Receipt],['templates','',Files],['settings','Paramètres',Settings]];
+const nav=[['dashboard','Tableau de bord',LayoutDashboard],['dossiers','Dossiers judiciaires',FolderOpen],['clients','Clients & mandants',Users],['audiences','Audiences',CalendarDays],['documents','Documents',Files],['factures','Honoraires & factures',Receipt],['memos','',FileText],['courts','',Landmark],['tasks','',ClipboardList],['expenses','',Receipt],['templates','',Files],['settings','Paramètres',SettingsIcon]];
 const fields={dossiers:[['objet','Intitulé du dossier'],['description','Description','textarea'],['client','Client','client'],['type','Type de dossier','select',['Civil','Pénal','Commercial','Social','Famille','Administratif','Autre']],['tribunal','Juridiction'],['responsable','Avocat responsable'],['reference','Référence tribunal'],['statut','Statut','select',['En cours','Audience prévue','En attente','Clôturé','Archivé']],['ouverture','Date d’ouverture','date'],['prochaine','Prochaine audience','date']],clients:[['nom','Nom / raison sociale'],['type','Type','select',['Personne physique','Personne morale']],['telephone','Téléphone'],['email','Adresse e-mail','email'],['ville','Ville']],audiences:[['dossier','Dossier','dossier'],['date','Date','date'],['heure','Heure','time'],['objet','Objet de l’audience'],['tribunal','Juridiction'],['statut','Statut','select',['Programmée','Reportée','Tenue','Annulée']]],documents:[['nom','Nom du document'],['dossier','Dossier','dossier'],['categorie','Catégorie','select',['Acte juridique','Pièce justificative','Conclusions','Correspondance','Autre']],['date','Date','date']],factures:[['client','Client','client'],['dossier','Dossier','dossier'],['montant','Montant (MAD)','number'],['paye','Montant réglé (MAD)','number'],['date','Date de facturation','date'],['echeance','Date d’échéance','date']]};
 const columns={dossiers:[['id','Référence'],['objet','Objet'],['client','Client'],['type','Nature'],['statut','Statut'],['prochaine','Prochaine audience']],clients:[['id','Référence'],['nom','Client'],['type','Type'],['telephone','Téléphone'],['ville','Ville']],audiences:[['date','Date'],['heure','Heure'],['dossier','Dossier'],['objet','Objet'],['statut','Statut']],documents:[['nom','Document'],['dossier','Dossier'],['categorie','Catégorie'],['date','Date']],factures:[['id','Facture'],['client','Client'],['montant','Montant'],['paye','Réglé'],['reste','Solde']]};
 const expenseCategories = ['رسوم التسجيل', 'أتعاب الخبير', 'الطابع القضائي', 'مصاريف التنقل', 'أخرى'];
@@ -35,15 +39,8 @@ Object.assign(fields, {
   tasks: [['objet'], ['dossier', '', 'dossier'], ['date', '', 'date'], ['statut', '', 'select', taskStates], ['notes', '', 'textarea']],
 });
 fields.clients.push(['cin', '', 'text']);
-fields.dossiers = [
-  ['objet'], ['description', '', 'textarea'], ['client', '', 'client'], ['clientRole', '', 'select', clientRoles],
-  ['adversaire'], ['adversaireRole', '', 'select', clientRoles],
-  ['type', '', 'select', ['Civil', 'Pénal', 'Commercial', 'Social', 'Famille', 'Administratif', 'Autre']],
-  ['level', '', 'select', levels], ['stage', '', 'select', stages], ['fileStatus', '', 'select', fileStatuses],
-  ['tribunal'], ['appealCourt'], ['chamber'], ['reference'], ['judge'], ['responsable'], ['theirRef'], ['archiveRef'],
-  ['honoraires', '', 'number'], ['statut', '', 'select', ['En cours', 'Audience prévue', 'En attente', 'Clôturé', 'Archivé']],
-  ['ouverture', '', 'date'], ['prochaine', '', 'date'],
-];
+// La création et la modification des dossiers se font sur une page dédiée (DossierForm.jsx), sans fenêtre modale.
+delete fields.dossiers;
 fields.audiences = [['dossier', '', 'dossier'], ['tribunal', '', 'court'], ['date', '', 'date'], ['heure', '', 'time'], ['salle'], ['responsable'], ['hearingType', '', 'select', hearingTypes], ['statut', '', 'select', ['Programmée', 'Reportée', 'Tenue', 'Annulée']], ['objet'], ['resultat'], ['notes', '', 'textarea']];
 fields.documents = [['dossier', '', 'dossier'], ['nom'], ['categorie', '', 'select', documentTypes], ['date', '', 'date'], ['tags'], ['prive', '', 'checkbox']];
 fields.factures = [['numero'], ['invoiceStatus', '', 'select', invoiceStates], ['dossier', '', 'dossier'], ['client', '', 'client'], ['date', '', 'date'], ['echeance', '', 'date'], ['tva', '', 'number'], ['paye', '', 'number'], ['notes', '', 'textarea']];
@@ -81,22 +78,36 @@ const optional = new Set(['clientRole', 'adversaire', 'adversaireRole', 'level',
 const addLabels = { clients: 'موكل جديد', audiences: 'جلسة جديدة', documents: 'وثيقة جديدة', factures: 'فاتورة جديدة', courts: 'محكمة جديدة', memos: 'مذكرة جديدة', tasks: 'مهمة جديدة', expenses: 'مصروف جديد' };
 const starts = { dossiers: 'DOS', clients: 'CLI', audiences: 'AUD', documents: 'DOC', factures: 'FAC', courts: 'TRI', memos: 'MEM', tasks: 'TSK', expenses: 'EXP' };
 
-function caseFromHash() {
-  const match = window.location.hash.match(/^#\/dossiers\/([^/?#]+)/);
-  if (!match) return '';
-  try { return decodeURIComponent(match[1]); } catch { return ''; }
+/** Routes des dossiers : #/dossiers/nouveau, #/dossiers/<id> (fiche) et #/dossiers/<id>/modifier. */
+function routeFromHash() {
+  const match = window.location.hash.match(/^#\/dossiers\/([^/?#]+)(\/modifier)?/);
+  if (!match) return { id: '', mode: '' };
+  let id;
+  try { id = decodeURIComponent(match[1]); } catch { return { id: '', mode: '' }; }
+  if (id === 'nouveau') return { id: '', mode: 'new' };
+  return { id, mode: match[2] ? 'edit' : 'view' };
+}
+
+/** Référence interne lisible et séquentielle par année : DOS-2026-005. */
+function nextCaseId(dossiers, today) {
+  const year = today.slice(0, 4);
+  const used = dossiers.map(row => row.id.match(new RegExp(`^DOS-${year}-(\\d+)$`))?.[1]).filter(Boolean).map(Number);
+  return `DOS-${year}-${String(Math.max(0, ...used) + 1).padStart(3, '0')}`;
 }
 
 function load() {
   try {
     const saved = JSON.parse(localStorage.getItem(storage) ?? localStorage.getItem('lexcabinet-demo-v1'));
-    if (saved && ['dossiers', 'clients', 'audiences', 'documents', 'factures'].every(key => Array.isArray(saved[key]))) return { ...initial, ...saved };
+    if (saved && ['dossiers', 'clients', 'audiences', 'documents', 'factures'].every(key => Array.isArray(saved[key]))) return { ...initial, ...saved, settings: withDefaults(saved.settings) };
   } catch {}
   return initial;
 }
 
-function display(row, key) {
+function display(row, key, settings) {
   const value = row[key];
+  // Libellés paramétrés par le cabinet (types, statuts de dossier, catégories de pièces).
+  const configured = settings && { type: settings.caseTypes, statut: settings.caseStatuses, categorie: settings.documentCategories }[key]?.find(item => item.id === value);
+  if (configured) return configured.ar;
   if (key === 'prive') return value ? 'سري' : '—';
   if (key === 'numero') return value || row.id;
   if (key === 'invoiceStatus') return value || 'صادرة';
@@ -109,11 +120,12 @@ function display(row, key) {
 export default function App() {
   const [data, setData] = useState(load);
   const [page, setPage] = useState(() => {
-    if (caseFromHash()) return 'dossiers';
+    if (routeFromHash().mode) return 'dossiers';
     const path = window.location.pathname.slice(1);
     return Object.hasOwn(titles, path) ? path : 'dashboard';
   });
-  const [caseId, setCaseId] = useState(caseFromHash);
+  const [route, setRoute] = useState(routeFromHash);
+  const caseId = route.id;
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('');
   const [mobile, setMobile] = useState(false);
@@ -146,19 +158,55 @@ export default function App() {
 
   useEffect(() => {
     const sync = () => {
-      const id = caseFromHash();
-      setCaseId(id);
-      if (id) { setPage('dossiers'); window.scrollTo(0, 0); }
+      const next = routeFromHash();
+      setRoute(next);
+      if (next.mode) { setPage('dossiers'); window.scrollTo(0, 0); }
     };
     window.addEventListener('hashchange', sync);
     return () => window.removeEventListener('hashchange', sync);
   }, []);
 
   const openCase = id => { window.location.hash = `/dossiers/${encodeURIComponent(id)}`; };
+  const editCase = row => { window.location.hash = `/dossiers/${encodeURIComponent(row.id)}/modifier`; };
+  const newCase = () => { window.location.hash = '/dossiers/nouveau'; };
   const leaveCase = () => {
     if (window.location.hash) window.history.pushState(null, '', window.location.pathname + window.location.search);
-    setCaseId('');
+    setRoute({ id: '', mode: '' });
   };
+
+  /**
+   * Enregistrement depuis la page dossier : nouveau client, dossier et pièces jointes en une fois.
+   * Les pièces sont écrites d'abord ; en cas d'échec rien n'est enregistré et le formulaire garde la saisie.
+   */
+  async function saveCase({ record, newClient, attachments }) {
+    const today = dateToday();
+    const isNew = !record.id;
+    const id = record.id || nextCaseId(data.dossiers, today);
+    const client = newClient && { id: `CLI-${crypto.randomUUID()}`, ...newClient, dateCreation: today };
+    const now = new Date().toISOString();
+    const docs = attachments.map(item => ({ id: `DOC-${crypto.randomUUID()}`, nom: item.nom.trim() || item.file.name, dossier: id, categorie: item.categorie, date: today, fileName: item.file.name, level: record.level, createdAt: now }));
+    const stored = [];
+    try {
+      for (const [index, doc] of docs.entries()) { await archiveFile(doc.id, attachments[index].file); stored.push(doc.id); }
+    } catch {
+      for (const docId of stored) await archiveFile(docId, null).catch(() => {});
+      setToast('تعذر حفظ المرفقات في هذا المتصفح. لم يُحفظ شيء، وما زالت بياناتك في النموذج.');
+      return false;
+    }
+    const saved = { ...record, id, client: client ? client.nom : record.client };
+    const log = text => ({ id: newId('ACT'), dossier: id, kind: 'systeme', text, at: now });
+    const entries = [log(isNew ? 'فتح الملف' : 'تعديل معلومات الملف'), ...(client ? [log(`إضافة الموكل ${client.nom}`)] : []), ...(docs.length ? [log(`إرفاق ${docs.length} وثيقة`)] : [])];
+    setData(previous => ({
+      ...previous,
+      dossiers: isNew ? [saved, ...previous.dossiers] : previous.dossiers.map(row => row.id === id ? saved : row),
+      clients: client ? [client, ...previous.clients] : previous.clients,
+      documents: [...docs, ...previous.documents],
+      activities: [...entries, ...(previous.activities || [])],
+    }));
+    setToast(isNew ? 'تم إنشاء الملف.' : 'تم حفظ التعديلات.');
+    openCase(id);
+    return true;
+  }
 
   function navigate(next, selectedFilter = '') {
     leaveCase();
@@ -177,9 +225,8 @@ export default function App() {
     setModal(section);
     setFile(null);
     const defaults = { date: today, dateCreation: today, ouverture: today, paye: 0 };
-    if (section === 'dossiers') Object.assign(defaults, { statut: 'En cours', level: 'premiere_instance', stage: 'requete', fileStatus: 'preparation', clientRole: 'demandeur' });
     if (section === 'audiences') Object.assign(defaults, { statut: 'Programmée', heure: '09:00', hearingType: hearingTypes[0] });
-    if (section === 'documents') defaults.categorie = documentTypes[0];
+    if (section === 'documents') defaults.categorie = data.settings.documentCategories.find(item => item.active)?.id || documentTypes[0];
     if (section === 'courts') defaults.type = courtTypes[0];
     if (section === 'memos') defaults.type = memoTypes[0];
     if (section === 'expenses') defaults.categorie = expenseCategories[0];
@@ -201,7 +248,7 @@ export default function App() {
       return next;
     });
     setModal(null);
-    if (caseId === row.id) { window.location.hash = '/dossiers'; setCaseId(''); }
+    if (caseId === row.id) { window.location.hash = '/dossiers'; setRoute({ id: '', mode: '' }); }
     setToast('تم حذف الملف.');
   }
 
@@ -284,7 +331,7 @@ export default function App() {
   function exportRows(section, rows = data[section]) {
     const keys = columns[section].map(([key]) => key);
     downloadCsv('avocium-' + section, [keys.map(key => fieldLabels[key]),
-      ...rows.map(row => keys.map(key => key === 'reste' ? remaining(row) : key === 'paye' || key === 'montant' ? Number(row[key] || 0) : display(row, key)))]);
+      ...rows.map(row => keys.map(key => key === 'reste' ? remaining(row) : key === 'paye' || key === 'montant' ? Number(row[key] || 0) : display(row, key, data.settings)))]);
   }
 
   const term = query.trim().toLowerCase();
@@ -292,12 +339,12 @@ export default function App() {
   const entries = page === 'tasks'
     ? [...(source !== 'hearings' ? data.tasks : []), ...(source !== 'tasks' ? data.audiences.map(row => ({ ...row, hearing: true })) : [])]
     : page === 'expenses' ? data.expenses.map(row => ({ ...row, client: data.dossiers.find(dossier => dossier.id === row.dossier)?.client || '' }))
-    : data[page] || [];
+    : Array.isArray(data[page]) ? data[page] : [];
   const shown = entries.filter(row => {
     const relatedCase = data.dossiers.find(item => item.id === row.dossier);
     const client = data.clients.find(item => item.nom === row.client);
     const matches = !term || Object.entries(row).some(([key, value]) => String(value ?? '').toLowerCase().includes(term)
-      || String(display(row, key)).toLowerCase().includes(term))
+      || String(display(row, key, data.settings)).toLowerCase().includes(term))
       || [relatedCase?.objet, relatedCase?.reference, client?.telephone, client?.cin].some(value => String(value ?? '').toLowerCase().includes(term));
     const selected = !filter || (filter === 'overdue'
       ? page === 'tasks' ? !row.hearing && row.statut !== 'مكتملة' && row.date < today : isOverdue(row, today)
@@ -327,7 +374,15 @@ export default function App() {
     <button aria-label="حذف" onClick={() => remove(row.hearing ? 'audiences' : page, row)}><Trash2 size={16}/></button>
   </div>;
 
-  return <div className="shell arabic-shell">
+  // Fil d'Ariane : accueil › rubrique › dossier › action ; le dernier élément est la page courante.
+  const crumbs = [];
+  if (page !== 'dashboard') crumbs.push(['لوحة التحكم', '/', () => navigate('dashboard')]);
+  crumbs.push([titles[page], '#/' + page, () => navigate(page)]);
+  if (page === 'dossiers' && openDossier) crumbs.push([openDossier.objet || openDossier.id, `#/dossiers/${encodeURIComponent(openDossier.id)}`, () => openCase(openDossier.id)]);
+  if (page === 'dossiers' && route.mode === 'edit' && openDossier) crumbs.push(['تعديل الملف']);
+  if (page === 'dossiers' && route.mode === 'new') crumbs.push(['ملف جديد']);
+
+  return <div className="shell arabic-shell" dir="rtl">
     <aside className={`sidebar ${mobile ? 'open' : ''}`} dir="rtl" aria-label="القائمة الرئيسية">
       <div className="brand"><div className="brand-icon"><Scale size={26}/></div>
         <div><strong>AVOCIUM</strong><small>إدارة المكتب القانوني</small></div>
@@ -340,17 +395,42 @@ export default function App() {
     </aside>
     <main className="main" dir="rtl">
       <header className="topbar">
-        <div className="breadcrumb"><button className="hamburger" aria-label="فتح القائمة" onClick={() => setMobile(true)}><Menu size={22}/></button><strong>{titles[page]}</strong></div>
+        <div className="breadcrumb"><button className="hamburger" aria-label="فتح القائمة" onClick={() => setMobile(true)}><Menu size={22}/></button>
+          <nav className="breadcrumbs" aria-label="مسار التنقل"><ol>{crumbs.map(([text, href, go], index) => <li key={index}>
+            {index > 0 && <ChevronLeft size={15} aria-hidden="true"/>}
+            {index === crumbs.length - 1 ? <span aria-current="page" dir="auto">{text}</span>
+              : <a href={href} dir="auto" onClick={event => { event.preventDefault(); go(); }}>{text}</a>}
+          </li>)}</ol></nav>
+        </div>
         <span className="demo-label">وضع تجريبي</span>
       </header>
       {page === 'dashboard' ? <Analytics data={data} navigate={navigate}/>
         : page === 'templates' ? <Templates rows={data.templates} cases={data.dossiers} clients={data.clients}
           onChange={update => setData(previous => ({ ...previous, templates: update(previous.templates) }))}/>
-        : page === 'dossiers' && openDossier ? <DossierDetail key={openDossier.id} data={data} dossier={openDossier} today={today}
-          update={change => setData(change)} notify={setToast} onBack={() => { window.location.hash = '/dossiers'; }} onOpenCase={openCase}
-          onEdit={row => start('dossiers', row)} onAdd={(section, preset) => start(section, null, preset)} onEditRow={(section, row) => start(section, row)}
+        : page === 'dossiers' && route.mode === 'new' ? <DossierForm key="nouveau" data={data} settings={data.settings} today={today}
+          onSave={saveCase} onCancel={() => { window.location.hash = '/dossiers'; }}/>
+        : page === 'dossiers' && route.mode === 'edit' && openDossier ? <DossierForm key={openDossier.id} data={data} settings={data.settings} dossier={openDossier} today={today}
+          onSave={saveCase} onCancel={() => openCase(openDossier.id)}/>
+        : page === 'dossiers' && openDossier ? <DossierDetail key={openDossier.id} data={data} settings={data.settings} dossier={openDossier} today={today}
+          update={change => setData(change)} notify={setToast} onOpenCase={openCase}
+          onEdit={editCase} onAdd={(section, preset) => start(section, null, preset)} onEditRow={(section, row) => start(section, row)}
           onDeleteRow={remove} onDeleteCase={removeCase} onDownload={fetchAttachment}/>
-        : page === 'dossiers' ? <Dossiers data={data} selectedIds={Array.isArray(filter) ? filter : null} onCreate={() => start('dossiers')} onOpen={row => openCase(row.id)} onExport={() => exportRows('dossiers')}/>
+        : page === 'dossiers' ? <Dossiers data={data} settings={data.settings} today={today} selectedIds={Array.isArray(filter) ? filter : null} onCreate={newCase} onOpen={row => openCase(row.id)} onExport={() => exportRows('dossiers')}/>
+        : page === 'settings' ? <div className="content"><div className="page-heading"><div><h1>الإعدادات</h1><p>تخصيص المكتب: أنواع الملفات، الحالات، المحاكم، الحقول الإلزامية والنماذج.</p></div></div>
+          <Settings data={data} settings={data.settings} deviceId={sourceId()}
+            onSettings={settings => setData(previous => ({ ...previous, settings }))}
+            onCourts={courts => setData(previous => ({ ...previous, courts }))}
+            onTemplates={templates => setData(previous => ({ ...previous, templates }))}
+            onOpenTemplates={() => navigate('templates')}
+            onExport={async () => {
+              try {
+                const result = await downloadExport(data);
+                setToast(`تم تصدير ${result.dossiers} ملفاً و${result.pieces} مرفقاً${result.missing ? ` — ${result.missing} مرفق غير موجود في هذا المتصفح` : ''}.`);
+              } catch { setToast('تعذر إنشاء ملف التصدير.'); }
+            }}
+            onReset={() => {
+              if (window.confirm('هل تريد استعادة بيانات العرض التجريبي؟ ستُحذف تعديلاتك المحلية.')) { setData(initial); setToast('تمت استعادة بيانات العرض.'); }
+            }}/></div>
         : <div className="content"><div className="page-heading"><h1>{titles[page]}</h1>
           {columns[page] && <button className="primary" onClick={() => start(page)}><Plus size={18}/>{addLabels[page]}</button>}
         </div>
@@ -365,24 +445,7 @@ export default function App() {
           <article><span>اليوم</span><strong>{data.tasks.filter(row => row.date === today).length}</strong></article>
           <article><span>جلسات مبرمجة</span><strong>{data.audiences.filter(row => row.statut === 'Programmée' && row.date >= today).length}</strong></article>
         </div>}
-        {page === 'settings' ? <section className="panel settings-panel">
-          <h2>إعدادات المكتب</h2>
-          <div className="setting-line"><b>العملة</b><span>الدرهم المغربي</span></div>
-          <div className="setting-line"><b>التخزين</b><span>محلي في المتصفح</span></div>
-          <div className="setting-line"><b>معرّف هذا الجهاز</b><span dir="ltr">{sourceId()}</span></div>
-          <button onClick={async () => {
-            try {
-              const result = await downloadExport(data);
-              setToast(`تم تصدير ${result.dossiers} ملفاً و${result.pieces} مرفقاً${result.missing ? ` — ${result.missing} مرفق غير موجود في هذا المتصفح` : ''}.`);
-            } catch { setToast('تعذر إنشاء ملف التصدير.'); }
-          }}><Download size={16}/> تصدير البيانات للترحيل</button>
-          <button className="danger" onClick={() => {
-            if (window.confirm('هل تريد استعادة بيانات العرض التجريبي؟ ستُحذف تعديلاتك المحلية.')) {
-              setData(initial);
-              setToast('تمت استعادة بيانات العرض.');
-            }
-          }}>استعادة بيانات العرض</button>
-        </section> : <section className="panel list-panel">
+        <section className="panel list-panel">
           <div className="list-tools">
             <label className="search"><Search size={18}/><input type="search" aria-label="بحث" value={query} onChange={event => setQuery(event.target.value)} placeholder={page === "expenses" ? "رقم الملف، اسم الموكل، رقم الهوية أو الهاتف…" : "بحث…"}/></label>
             {page === 'audiences' && <select aria-label="حالة الجلسة" value={filter} onChange={event => setFilter(event.target.value)}>
@@ -392,7 +455,7 @@ export default function App() {
               <option value="">كل الفواتير</option><option value="overdue">متأخرة</option>
             </select>}
             {['documents', 'memos', 'expenses'].includes(page) && <select aria-label="النوع" value={category} onChange={event => setCategory(event.target.value)}>
-              <option value="">كل الأنواع</option>{[...new Set([...(page === 'documents' ? documentTypes : page === 'expenses' ? expenseCategories : memoTypes), ...data[page].map(row => page === 'memos' ? row.type : row.categorie).filter(Boolean)])].map(type => <option key={type} value={type}>{translate(type)}</option>)}
+              <option value="">كل الأنواع</option>{[...new Set([...(page === 'documents' ? data.settings.documentCategories.filter(item => item.active).map(item => item.id) : page === 'expenses' ? expenseCategories : memoTypes), ...data[page].map(row => page === 'memos' ? row.type : row.categorie).filter(Boolean)])].map(type => <option key={type} value={type}>{display({ categorie: type }, 'categorie', data.settings)}</option>)}
             </select>}
             {page === 'tasks' && <>
               <select aria-label="نوع السجل" value={source} onChange={event => { setSource(event.target.value); setFilter(''); }}><option value="all">الكل</option><option value="tasks">المهام</option><option value="hearings">الجلسات</option></select>
@@ -411,22 +474,22 @@ export default function App() {
             : view === 'board' ? <Board entries={shown} states={[...(page === 'tasks' ? taskStates : []), 'Programmée', 'Reportée', 'Tenue', 'Annulée'].map(key => [key, translate(key)])} onOpen={open}/>
             : view === 'cards' ? <div className="office-cards">
               {shown.map(row => <article key={row.id}><h3 dir="auto">{row.nom || row.categorie}</h3>
-                {columns[page].filter(([key]) => key !== 'nom' && row[key]).map(([key]) => <p key={key}><b>{fieldLabels[key]}</b> · <bdi>{display(row, key)}</bdi></p>)}{actions(row)}</article>)}
+                {columns[page].filter(([key]) => key !== 'nom' && row[key]).map(([key]) => <p key={key}><b>{fieldLabels[key]}</b> · <bdi>{display(row, key, data.settings)}</bdi></p>)}{actions(row)}</article>)}
               {!shown.length && <p>لا توجد نتائج مطابقة.</p>}
             </div> : <div className="table-wrap"><table><thead><tr>{columns[page].map(([key]) => <th key={key}>{fieldLabels[key]}</th>)}<th>الإجراءات</th></tr></thead>
-              <tbody>{shown.map(row => <tr key={row.id}>{columns[page].map(([key]) => <td key={key}><bdi>{display(row, key)}</bdi></td>)}
+              <tbody>{shown.map(row => <tr key={row.id}>{columns[page].map(([key]) => <td key={key}><bdi>{display(row, key, data.settings)}</bdi></td>)}
                 <td>{actions(row)}</td>
               </tr>)}{!shown.length && <tr><td className="empty" colSpan={columns[page].length + 1}>لا توجد نتائج مطابقة.</td></tr>}</tbody>
             </table></div>}
           <div className="table-footer">{shown.length} نتائج</div>
-        </section>}</div>}
+        </section></div>}
     </main>
     {modal && <div className="modal-backdrop" dir="rtl" onMouseDown={event => { if (!busy && event.target === event.currentTarget) setModal(null); }}>
       <div className="modal case-form" role="dialog" aria-modal="true" aria-labelledby="form-title">
-        <div className="modal-head"><h2 id="form-title">{form.id ? 'تعديل السجل' : modal === 'dossiers' ? 'ملف جديد' : addLabels[modal]}</h2>
+        <div className="modal-head"><h2 id="form-title">{form.id ? 'تعديل السجل' : addLabels[modal]}</h2>
           <button type="button" className="icon-button" aria-label="إغلاق" disabled={busy} onClick={() => setModal(null)}><X size={20}/></button></div>
         <form onSubmit={save}><div className="form-grid">{fields[modal].map(([key, , type, options]) => {
-          const selection = type === 'client' ? data.clients.map(row => row.nom) : type === 'dossier' ? data.dossiers.map(row => row.id) : type === 'court' ? [...new Set([...data.courts.map(row => row.nom), ...data.dossiers.map(row => row.tribunal)].filter(Boolean))] : options;
+          const selection = modal === 'documents' && key === 'categorie' ? settingChoices(data.settings.documentCategories, form[key]) : type === 'client' ? data.clients.map(row => row.nom) : type === 'dossier' ? data.dossiers.map(row => row.id) : type === 'court' ? [...new Set([...data.courts.map(row => row.nom), ...data.dossiers.map(row => row.tribunal)].filter(Boolean))] : options;
           const choices = selection?.map(option => Array.isArray(option) ? option
             : [option, type === 'dossier' ? `${option} — ${data.dossiers.find(row => row.id === option)?.objet || ''}` : type === 'select' ? translate(option) : option]);
           const value = form[key] ?? '';
@@ -462,7 +525,6 @@ export default function App() {
         {modal === 'factures' && (form.lines ? <InvoiceLines lines={form.lines} rate={form.tva} onChange={lines => setForm(previous => ({ ...previous, lines }))}/>
           : <label className="office-actions">المبلغ الإجمالي (د.م.) <input type="number" required min="0.01" step="0.01" value={form.montant ?? ''} onChange={event => setForm(previous => ({ ...previous, montant: event.target.value }))}/></label>)}
         <div className="modal-actions">
-          {modal === 'dossiers' && form.id && <button type="button" className="danger" onClick={() => remove(modal, form)}>حذف الملف</button>}
           <button type="button" className="outline" disabled={busy} onClick={() => setModal(null)}>إلغاء</button>
           <button type="submit" disabled={busy} className="primary"><Save size={17}/> حفظ</button>
         </div></form>
@@ -470,7 +532,7 @@ export default function App() {
     </div>}
     {preview && <div className="modal-backdrop" dir="rtl"><article className="modal office-preview" role="dialog" aria-modal="true" aria-labelledby="preview-title">
       <div className="modal-head"><h2 id="preview-title">{preview.nom || preview.numero || preview.categorie || preview.id}</h2><button className="icon-button" aria-label="إغلاق" onClick={() => setPreview(null)}><X size={18}/></button></div>
-      {columns[page].filter(([key]) => key !== 'nom').map(([key]) => <p key={key}><b>{fieldLabels[key]}</b> · <bdi>{display(preview, key)}</bdi></p>)}
+      {columns[page].filter(([key]) => key !== 'nom').map(([key]) => <p key={key}><b>{fieldLabels[key]}</b> · <bdi>{display(preview, key, data.settings)}</bdi></p>)}
       {page === 'expenses' && <><p><b>المورد</b> · <bdi>{preview.supplier || '—'}</bdi></p><p dir="auto">{preview.description}</p></>}
       {preview.lines?.map(line => <p key={line.id}><bdi>{line.objet}</bdi> · {line.quantity} × {money(line.price)}</p>)}
       <div className="office-actions">{preview.fileName && <button className="outline" onClick={() => fetchAttachment(preview)}>تنزيل المرفق</button>}<button className="outline" onClick={() => window.print()}>طباعة / PDF</button></div>

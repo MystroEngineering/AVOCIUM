@@ -75,7 +75,7 @@ export default function Templates({ rows, cases, clients, onChange }) {
     {shown.map(row => {
       const [primaryLang, sample] = Object.entries(row.content).find(([, value]) => value.trim()) || ['ar', ''];
       return <article className="panel template-card" key={row.id}>
-        <div className="template-header"><div><h2 dir="auto">{row.nom}</h2><p>{row.type}{row.pricing && ' · ' + row.pricing}</p></div>
+        <div className="template-header"><div><h2 dir="auto">{row.nom}</h2><p>{row.type}{row.pricing && ' · ' + row.pricing}{row.active === false && <span className="chip chip-neutral">معطّل</span>}</p></div>
           <div className="office-tools">
             <button className="outline" onClick={() => open('preview', row)}><Eye size={15}/> عرض</button>
             <button className="outline" onClick={() => open('share', row)}><Send size={15}/> إرسال</button>

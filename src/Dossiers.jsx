@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Archive, CalendarDays, FileText, FolderOpen, Gavel, LayoutGrid, List, Plus, Receipt, Search, Users } from 'lucide-react';
+import { statusGroup, statusLabel, typeLabel } from './settings.js';
 import './dossiers.css';
 
 export const labels = {
@@ -8,20 +9,17 @@ export const labels = {
   Commercial: 'تجاري', Social: 'اجتماعي', Famille: 'أسري', Administratif: 'إداري', Autre: 'أخرى',
 };
 
-function group(status) {
-  if (status === 'En attente') return 'pending';
-  if (status === 'Clôturé') return 'closed';
-  if (status === 'Archivé') return 'archived';
-  return 'active';
-}
 
 const categories = [
   ['all', 'جميع الملفات'], ['active', 'نشط'], ['pending', 'معلق'],
   ['closed', 'مغلق'], ['archived', 'مؤرشف'],
 ];
 const formatDate = date => date ? date.split('-').reverse().join('/') : '—';
+const inDays = (date, today) => Math.round((new Date(date + 'T00:00:00Z') - new Date(today + 'T00:00:00Z')) / 86400000);
 
-export default function Dossiers({ data, onOpen, onCreate, onExport, selectedIds }) {
+export default function Dossiers({ data, settings, today, onOpen, onCreate, onExport, selectedIds }) {
+  const group = status => statusGroup(settings, status);
+  const soon = date => Boolean(date) && date >= today && inDays(date, today) <= 7;
   const [filter, setFilter] = useState(selectedIds ? 'no-hearing' : 'all');
   const [query, setQuery] = useState('');
   const [view, setView] = useState('cards');
@@ -30,9 +28,9 @@ export default function Dossiers({ data, onOpen, onCreate, onExport, selectedIds
   const available = selectedIds ? [...categories, ['no-hearing', 'دون جلسة قادمة']] : categories;
   const term = query.trim().toLocaleLowerCase();
   const rows = data.dossiers.filter(dossier => (filter === 'all' || group(dossier.statut) === filter || (filter === 'no-hearing' && selectedIds?.includes(dossier.id)))
-    && [...Object.values(dossier), labels[dossier.type], labels[dossier.statut]]
+    && [...Object.values(dossier), typeLabel(settings, dossier.type), statusLabel(settings, dossier.statut)]
       .some(value => String(value ?? '').toLocaleLowerCase().includes(term)));
-  const open = dossier => <button className="case-open" onClick={() => onOpen(dossier)}><FolderOpen size={16}/> فتح الملف</button>;
+  const open = dossier => <button className="case-open" onClick={() => onOpen(dossier)} aria-label={`فتح الملف ${dossier.objet || dossier.id}`}><FolderOpen size={16}/> فتح الملف</button>;
 
   return <section className="case-workspace" lang="ar" dir="rtl">
     <div className="case-heading">
@@ -64,19 +62,19 @@ export default function Dossiers({ data, onOpen, onCreate, onExport, selectedIds
 
     {rows.length === 0 ? <p className="case-empty" role="status">لا توجد ملفات مطابقة.</p>
       : view === 'table' ? <div className="case-table"><table>
-        <thead><tr>{['المرجع', 'موضوع الملف', 'الموكل', 'المحكمة', 'الحالة', 'الجلسة المقبلة', 'الإجراء'].map(label => <th key={label}>{label}</th>)}</tr></thead>
-        <tbody>{rows.map(d => <tr key={d.id}><td><bdi>{d.id}</bdi></td><td dir="auto">{d.objet}</td><td dir="auto">{d.client}</td>
-          <td dir="auto">{d.tribunal || '—'}</td><td>{labels[d.statut] || d.statut}</td><td><bdi>{formatDate(d.prochaine)}</bdi></td><td>{open(d)}</td></tr>)}</tbody>
+        <thead><tr>{['رقم الملف', 'موضوع الملف', 'الموكل', 'المحكمة', 'الحالة', 'الجلسة المقبلة', ''].map((label, index) => <th key={index} scope="col">{label || <span className="sr-only">الإجراء</span>}</th>)}</tr></thead>
+        <tbody>{rows.map(d => <tr key={d.id}><td><b className="ref-value">{d.reference || d.id}</b>{d.reference && <small className="ref-value">{d.id}</small>}</td><td dir="auto"><b>{d.objet}</b></td><td dir="auto">{d.client}</td>
+          <td dir="auto">{d.tribunal || '—'}</td><td><span className="status" data-group={group(d.statut)}>{statusLabel(settings, d.statut)}</span></td><td><bdi dir="ltr" className="hearing-date" data-soon={soon(d.prochaine)}>{formatDate(d.prochaine)}</bdi></td><td>{open(d)}</td></tr>)}</tbody>
       </table></div>
       : <div className="case-grid">{rows.map(d => <article className="case-card" data-tone={group(d.statut)} key={d.id}>
-        <div className="case-card-meta"><bdi>{d.id}</bdi><span>{labels[d.statut] || d.statut}</span></div>
+        <div className="case-card-meta"><span className="case-card-ref">رقم الملف <bdi dir="ltr">{d.reference || d.id}</bdi></span><span>{statusLabel(settings, d.statut)}</span></div>
         <h2 dir="auto">{d.objet}</h2>
         {d.description && <p className="case-description" dir="auto">{d.description}</p>}
-        <span className="case-type">{labels[d.type] || d.type}</span>
+        {d.type && <span className="case-type">{typeLabel(settings, d.type)}</span>}
         <div className="case-details">
           <div><Users size={16}/><bdi>{d.client || '—'}</bdi></div>
           <div><Gavel size={16}/><bdi>{d.tribunal || '—'}</bdi></div>
-          <div><CalendarDays size={16}/><bdi>{formatDate(d.prochaine)}</bdi></div>
+          <div data-soon={soon(d.prochaine)}><CalendarDays size={16}/><span>الجلسة المقبلة: <bdi dir="ltr">{formatDate(d.prochaine)}</bdi></span></div>
         </div>
         <footer>
           <div className="case-counts">

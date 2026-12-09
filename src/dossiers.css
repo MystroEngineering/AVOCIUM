@@ -1,7 +1,3 @@
-.shell.cases-rtl { direction: rtl; background: #f3f5f9; }
-.cases-rtl .sidebar { background: #17253c; }
-.cases-rtl .nav-item.active { background: #293c56; }
-.cases-rtl .topbar { border-bottom-color: #dde4ed; }
 .case-workspace { --ink: #182a42; --line: #dce4ee; --accent: #16756e; max-width: 1560px; margin-inline: auto; padding: clamp(18px, 3vw, 45px); color: var(--ink); }
 .case-heading, .case-toolbar, .case-card-meta, .case-card footer, .case-bottom { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .case-heading { margin-bottom: 24px; }
@@ -48,4 +44,3 @@
 .case-form textarea { width: 100%; min-height: 90px; resize: vertical; font: inherit; border: 1px solid #dce4ee; border-radius: 8px; padding: 10px; }
 @media (max-width: 1150px) { .case-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 680px) { .case-grid { grid-template-columns: 1fr; } .case-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 760px) { .cases-rtl .sidebar { left: auto; right: 0; transform: translateX(105%); } .cases-rtl .sidebar.open { transform: translateX(0); } }
