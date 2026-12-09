@@ -15,6 +15,7 @@ import { dateIso, fromDate, texte, toDate, uuid, Zod } from '../common/validatio
 const nouvellePartie = z.object({
   type: z.nativeEnum(PartieType), nom: texte(200), identifiant: z.string().trim().max(50).optional(),
   telephone: z.string().trim().max(30).optional(), email: z.string().trim().email().max(254).optional(), alias: z.array(texte(200)).max(10).default([]),
+  adresse: z.string().trim().max(300).optional(),
 });
 const partieDossier = z.object({ partieId: uuid.optional(), nouvelle: nouvellePartie.optional(), role: z.nativeEnum(RolePartie), qualite: z.nativeEnum(Qualite).optional() })
   .refine(value => Boolean(value.partieId) !== Boolean(value.nouvelle), 'partieId ou nouvelle (exclusifs)');
@@ -26,6 +27,7 @@ const court = (max: number) => z.string().trim().max(max).nullable().optional();
 export const complementsSchema = z.object({
   situation: court(40), responsable: court(120), honoraires: z.number().nonnegative().max(1e9).nullable().optional(),
   courAppel: court(200), referenceAdverse: court(60), referenceArchive: court(60), qualiteAdverse: court(40),
+  numeroExecution: court(60), dateExecution: dateIso.nullable().optional(), dateCloture: dateIso.nullable().optional(), resultat: court(40), motifCloture: court(1000),
 }).strict();
 const procedureSaisie = z.object({ juridiction: court(200), referenceJudiciaire: court(60), chambre: court(120), juge: court(120) }).strict();
 const creation = z.object({
@@ -37,7 +39,7 @@ const creation = z.object({
 const modification = z.object({
   version: z.number().int().positive(), objet: texte(300).optional(), description: z.string().max(5000).nullable().optional(), type: z.string().max(40).nullable().optional(),
   statut: z.nativeEnum(DossierStatut).optional(), niveau: z.nativeEnum(Niveau).optional(), etape: z.string().max(60).nullable().optional(),
-  complements: complementsSchema.optional(),
+  ouvertLe: dateIso.optional(), complements: complementsSchema.optional(),
 });
 const modificationProcedure = procedureSaisie.extend({ version: z.number().int().positive() });
 const ajoutPartie = partieDossier;
@@ -45,7 +47,7 @@ const listeDossiers = paginationSchema(['updatedAt', 'reference', 'ouvertLe'] as
 const affectation = z.object({ appartenanceId: uuid, fonction: z.enum(['RESPONSABLE', 'COLLABORATEUR', 'SECRETAIRE']).default('COLLABORATEUR') });
 /** role=CLIENT : les mandants (rattachés comme client, ou créés sans dossier depuis l'écran des clients). */
 const listeParties = paginationSchema(['nom', 'createdAt'] as const).extend({ q: z.string().trim().max(100).optional(), role: z.literal('CLIENT').optional() });
-const modificationPartie = z.object({ version: z.number().int().positive(), nom: texte(200).optional(), alias: z.array(texte(200)).max(10).optional(), identifiant: z.string().trim().max(50).nullable().optional(), telephone: z.string().trim().max(30).nullable().optional(), email: z.string().trim().email().nullable().optional() });
+const modificationPartie = z.object({ version: z.number().int().positive(), nom: texte(200).optional(), alias: z.array(texte(200)).max(10).optional(), identifiant: z.string().trim().max(50).nullable().optional(), telephone: z.string().trim().max(30).nullable().optional(), email: z.string().trim().email().nullable().optional(), adresse: z.string().trim().max(300).nullable().optional() });
 
 export const dossierDto = (row: Prisma.DossierGetPayload<{}>) => ({
   id: row.id, reference: row.reference, objet: row.objet, description: row.description, type: row.type, statut: row.statut, niveau: row.niveau,
@@ -177,7 +179,8 @@ export class DossiersController {
   @Patch('dossiers/:id')
   async modifier(@Acteur() actor: Actor, @Param('id', new Zod(uuid)) id: string, @Body(new Zod(modification)) body: z.infer<typeof modification>) {
     await this.access.dossier(actor, 'dossier.modifier', id);
-    const { version, complements, ...changes } = body;
+    const { version, complements, ouvertLe, ...rest } = body;
+    const changes = { ...rest, ...(ouvertLe ? { ouvertLe: toDate(ouvertLe) } : {}) };
     const updated = await this.prisma.$transaction(async tx => {
       // Compléments fusionnés avec l'existant : une clé absente n'est pas effacée, null l'efface.
       const before = complements ? await tx.dossier.findUnique({ where: { id }, select: { complements: true } }) : null;
@@ -247,7 +250,8 @@ export class DossiersController {
         partieId = (await tx.partie.create({ data: { cabinetId: actor.cabinetId, ...body.nouvelle! } })).id;
       }
       const existing = await tx.partieDossier.findFirst({ where: { dossierId: id, partieId, role: body.role }, include: { partie: true } });
-      if (existing && !existing.fin) return existing;
+      // Déjà rattachée : seule la qualité (demandeur, défendeur…) peut changer.
+      if (existing && !existing.fin) return existing.qualite === (body.qualite ?? null) ? existing : tx.partieDossier.update({ where: { id: existing.id }, data: { qualite: body.qualite ?? null }, include: { partie: true } });
       const row = existing
         ? await tx.partieDossier.update({ where: { id: existing.id }, data: { fin: null, qualite: body.qualite }, include: { partie: true } })
         : await tx.partieDossier.create({ data: { cabinetId: actor.cabinetId, dossierId: id, partieId, role: body.role, qualite: body.qualite }, include: { partie: true } });
@@ -278,7 +282,7 @@ export class DossiersController {
       ...(params.role === 'CLIENT' ? { AND: [{ OR: [{ dossiers: { some: { role: 'CLIENT' } } }, { dossiers: { none: {} } }] }] } : {}),
     };
     const [rows, total] = await this.prisma.$transaction([this.prisma.partie.findMany({ where, ...pageArgs(params) }), this.prisma.partie.count({ where })]);
-    return page(rows.map(row => ({ id: row.id, type: row.type, nom: row.nom, alias: row.alias, identifiant: row.identifiant, telephone: row.telephone, email: row.email, version: row.version })), total, params);
+    return page(rows.map(row => ({ id: row.id, type: row.type, nom: row.nom, alias: row.alias, identifiant: row.identifiant, telephone: row.telephone, email: row.email, adresse: row.adresse, version: row.version, createdAt: row.createdAt })), total, params);
   }
 
   @Post('parties')
@@ -286,7 +290,7 @@ export class DossiersController {
     await this.access.exiger(actor, 'partie.ecrire');
     const row = await this.prisma.partie.create({ data: { cabinetId: actor.cabinetId, ...body } });
     await this.audit.log(actor, { action: 'partie.creer', objetType: 'Partie', objetId: row.id });
-    return { id: row.id, nom: row.nom, version: row.version };
+    return { id: row.id, type: row.type, nom: row.nom, identifiant: row.identifiant, telephone: row.telephone, email: row.email, adresse: row.adresse, version: row.version, createdAt: row.createdAt };
   }
 
   /** Renommage : l'identifiant reste stable, les dossiers et factures continuent de pointer vers la même partie. */
@@ -299,6 +303,6 @@ export class DossiersController {
     if (!current) throw notFound('Partie');
     if (!updated.count) throw conflict('CONFLIT_VERSION', 'La partie a été modifiée entre-temps.', { actuel: { id: current.id, nom: current.nom, version: current.version } });
     await this.audit.log(actor, { action: 'partie.modifier', objetType: 'Partie', objetId: id, details: { champs: Object.keys(changes) } });
-    return { id: current.id, nom: current.nom, alias: current.alias, version: current.version };
+    return { id: current.id, type: current.type, nom: current.nom, alias: current.alias, identifiant: current.identifiant, telephone: current.telephone, email: current.email, adresse: current.adresse, version: current.version, createdAt: current.createdAt };
   }
 }

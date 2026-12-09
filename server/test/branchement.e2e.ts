@@ -75,6 +75,8 @@ describe('Branchement de l’interface — dossiers', () => {
     expect(ajout.status).toBe(201);
     const rejoue = await avocat.post(`/dossiers/${created.id}/parties`, { partieId: ajout.body.partieId, role: 'ADVERSAIRE', qualite: 'DEFENDEUR' });
     expect(rejoue.body.id).toBe(ajout.body.id); // pas de doublon
+    const requalifie = await avocat.post(`/dossiers/${created.id}/parties`, { partieId: ajout.body.partieId, role: 'ADVERSAIRE', qualite: 'INTERVENANT' });
+    expect(requalifie.body).toMatchObject({ id: ajout.body.id, qualite: 'INTERVENANT' });
 
     expect((await avocat.delete(`/dossiers/${created.id}/parties/${ajout.body.id}`)).status).toBe(204);
     const detail = (await avocat.get(`/dossiers/${created.id}`)).body;
