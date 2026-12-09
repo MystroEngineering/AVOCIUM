@@ -5,10 +5,11 @@
  * Usage : npm run db:seed   — refuse de s'exécuter hors développement ; ne fait rien si les cabinets existent déjà.
  */
 import 'dotenv/config';
-import type { Role } from '@prisma/client';
+import type { ModeComptage, Niveau, Role, TypeEvenement, UniteDelai } from '@prisma/client';
 import request from 'supertest';
 import { hashPassword } from '../src/auth/password';
 import { createApp } from '../src/bootstrap';
+import reference from '../src/delais/jeux-reference.fictifs.json';
 import { PrismaService } from '../src/common/prisma.service';
 import { DocumentsService } from '../src/documents/documents.service';
 
@@ -36,12 +37,12 @@ async function main() {
     for (const def of CABINETS) {
       if (await prisma.cabinet.findFirst({ where: { nom: def.nom } })) { console.log(`${def.nom} : déjà présent, ignoré.`); continue; }
       const cabinet = await prisma.cabinet.create({ data: { nom: def.nom } });
-      const membres = {} as Record<Role, { email: string; appartenanceId: string }>;
+      const membres = {} as Record<Role, { email: string; appartenanceId: string; utilisateurId: string }>;
       for (const role of ROLES) {
         const email = `${role.toLowerCase()}@${def.domaine}`;
         const user = await prisma.utilisateur.create({ data: { email, nom: `${role[0]}${role.slice(1).toLowerCase()} fictif (${def.ville})`, passwordHash } });
         const appartenance = await prisma.appartenance.create({ data: { cabinetId: cabinet.id, utilisateurId: user.id, role } });
-        membres[role] = { email, appartenanceId: appartenance.id };
+        membres[role] = { email, appartenanceId: appartenance.id, utilisateurId: user.id };
         comptes.push(email);
       }
       const client = await prisma.partie.create({ data: { cabinetId: cabinet.id, type: 'PHYSIQUE', nom: `Client fictif ${def.ville}`, identifiant: `FICTIF-${def.ville.slice(-1)}-001`, telephone: '+000 000 000 000' } });
@@ -72,7 +73,18 @@ async function main() {
 
       const facture = ok(await comptable.post(`/dossiers/${d1.id}/factures`, { clientId: client.id, dateEmission: '2026-11-15', lignes: [{ libelle: 'Honoraires — forfait', quantiteMilli: 1000, prixUnitaireCentimes: 300000 }, { libelle: 'Frais de dossier', quantiteMilli: 1000, prixUnitaireCentimes: 50000 }] }), 'facture');
       ok(await comptable.post('/paiements', { clientId: client.id, montantCentimes: 100000, dateEffective: '2026-12-05', mode: 'VIREMENT', affectations: [{ factureId: facture.id, montantCentimes: 100000 }] }, `seed-paiement-${facture.id}`), 'paiement');
-      console.log(`${def.nom} : 6 comptes, 3 dossiers, 3 audiences, 1 pièce partagée, 1 facture, 1 paiement.`);
+      // Lot P2 (développement uniquement) : référentiel de délais FICTIF, instance, jugement notifié → délais calculés à valider.
+      {
+        const source = reference.jeux[0];
+        const jeu = await prisma.jeuRegles.create({ data: { cabinetId: cabinet.id, code: source.code, version: 1, libelle: source.libelle, source: source.source, fictif: true, creeParId: membres.ASSOCIE.utilisateurId } });
+        await prisma.regleDelai.createMany({ data: source.regles.map(regle => ({ ...regle, niveau: regle.niveau as Niveau | null, declencheur: regle.declencheur as TypeEvenement, unite: regle.unite as UniteDelai, comptage: regle.comptage as ModeComptage, cabinetId: cabinet.id, jeuId: jeu.id, effetDu: new Date(regle.effetDu + 'T00:00:00Z'), effetAu: null })) });
+        await prisma.jourNonOuvre.createMany({ data: source.joursNonOuvres.map(jour => ({ cabinetId: cabinet.id, jeuId: jeu.id, date: new Date(jour.date + 'T00:00:00Z'), libelle: jour.libelle })) });
+        await prisma.jeuRegles.update({ where: { id: jeu.id }, data: { statut: 'VALIDE', valideParNom: 'AUCUN — données fictives de démonstration', valideReference: 'NON VALIDÉ JURIDIQUEMENT', valideLe: new Date() } });
+        const instance = ok(await avocat.post(`/dossiers/${d1.id}/procedures`, { niveau: 'PREMIERE_INSTANCE', juridiction: 'Tribunal de première instance fictif', referenceJudiciaire: `FICTIF/${def.ville.slice(-1)}/2026/1`, ouverteLe: '2026-10-02', parties: [{ partieId: client.id, role: 'CLIENT', qualite: 'DEMANDEUR' }] }), 'instance');
+        const jugement = ok(await avocat.post(`/procedures/${instance.id}/evenements`, { type: 'DECISION', date: '2026-11-20', libelle: 'Jugement fictif' }), 'jugement');
+        ok(await avocat.post(`/procedures/${instance.id}/evenements`, { type: 'NOTIFICATION', date: '2026-11-27', libelle: 'Notification du jugement (fictive)', lieAId: jugement.evenement.id }), 'notification');
+      }
+      console.log(`${def.nom} : 6 comptes, 3 dossiers, 3 audiences, 1 pièce partagée, 1 facture, 1 paiement (et en développement : délais calculés sur règles fictives).`);
     }
   } finally {
     await app.close();

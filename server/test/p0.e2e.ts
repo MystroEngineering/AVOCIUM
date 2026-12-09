@@ -49,7 +49,7 @@ describe('Parcours de référence (§1) — de l’ouverture au règlement, sur 
     expect(agenda.body.map((a: any) => a.id)).toContain(renvoi.body.suivante.id);
 
     // Le rappel de la nouvelle audience est en file (canal interne, client : COM-01, P2).
-    const rappel = await ctx.prisma.notification.findFirst({ where: { evenementCle: `rappel:audience:${renvoi.body.suivante.id}` } });
+    const rappel = await ctx.prisma.notification.findFirst({ where: { evenementCle: `rappel:audience:${renvoi.body.suivante.id}:2027-01-14`, canal: 'INTERNE' } });
     expect(rappel?.statut).toBe('EN_ATTENTE');
 
     // Le comptable émet la facture et enregistre un paiement partiel.

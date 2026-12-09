@@ -85,9 +85,58 @@ enum DocumentStatut {
 
 enum EcheanceStatut {
   A_VERIFIER
+  CALCULEE
   VALIDEE
   FAITE
   ANNULEE
+}
+
+/// Faits de procédure (JUD-01). Les audiences ont leur propre table.
+enum TypeEvenement {
+  /// Audience observée sur une source externe (les audiences du cabinet ont leur propre table).
+  AUDIENCE
+  EXPERTISE
+  DECISION
+  NOTIFICATION
+  RECOURS
+  EXECUTION
+  AUTRE
+}
+
+/// Provenance d'une donnée judiciaire : saisie au cabinet, source externe (Mahakim) ou reprise.
+enum SourceDonnee {
+  SAISIE
+  MAHAKIM
+  IMPORT
+}
+
+enum StatutReferentiel {
+  BROUILLON
+  VALIDE
+  RETIRE
+}
+
+enum UniteDelai {
+  JOURS
+  MOIS
+}
+
+/// CALENDAIRE : tous les jours comptent ; OUVRABLE : seuls les jours ouvrés du calendrier comptent.
+enum ModeComptage {
+  CALENDAIRE
+  OUVRABLE
+}
+
+enum ResultatSynchro {
+  NOUVEAUTES
+  INCHANGE
+  ECHEC
+}
+
+enum StatutDivergence {
+  A_TRAITER
+  ACCEPTEE
+  REJETEE
 }
 
 enum ConventionType {
@@ -117,8 +166,12 @@ enum Canal {
 }
 
 enum NotificationStatut {
+  /// Envoi manuel : attend qu'une personne du cabinet le déclenche.
+  A_VALIDER
   EN_ATTENTE
   ENVOYEE
+  DELIVREE
+  LUE
   ECHEC
   ANNULEE
 }
@@ -131,11 +184,13 @@ enum ImportStatut {
 }
 
 model Cabinet {
-  id        String   @id @default(uuid()) @db.Uuid
-  nom       String
-  devise    String   @default("MAD") @db.Char(3)
-  fuseau    String   @default("Africa/Casablanca")
-  createdAt DateTime @default(now())
+  id                  String   @id @default(uuid()) @db.Uuid
+  nom                 String
+  devise              String   @default("MAD") @db.Char(3)
+  fuseau              String   @default("Africa/Casablanca")
+  createdAt           DateTime @default(now())
+  /// Configuration des notifications (COM-01) : canaux ouverts, mode d'envoi par type, heure des rappels.
+  configNotifications Json     @default("{}")
 
   appartenances Appartenance[]
   dossiers      Dossier[]
@@ -147,19 +202,19 @@ model Cabinet {
 }
 
 model Utilisateur {
-  id             String    @id @default(uuid()) @db.Uuid
-  email          String    @unique
-  nom            String
-  passwordHash   String?
-  actif          Boolean   @default(true)
-  mfaSecretEnc   String?
-  mfaActive      Boolean   @default(false)
-  recoveryHashes String[]  @default([])
+  id              String    @id @default(uuid()) @db.Uuid
+  email           String    @unique
+  nom             String
+  passwordHash    String?
+  actif           Boolean   @default(true)
+  mfaSecretEnc    String?
+  mfaActive       Boolean   @default(false)
+  recoveryHashes  String[]  @default([])
   /// Dernier pas TOTP (30 s) accepté : un code de ce pas ou d'un pas antérieur est refusé (anti-rejeu).
-  mfaDernierPas  Int?
-  echecsConnexion Int      @default(0)
-  bloqueJusqua   DateTime?
-  createdAt      DateTime  @default(now())
+  mfaDernierPas   Int?
+  echecsConnexion Int       @default(0)
+  bloqueJusqua    DateTime?
+  createdAt       DateTime  @default(now())
 
   appartenances Appartenance[]
   sessions      Session[]
@@ -196,16 +251,18 @@ model AccesClient {
 }
 
 model Invitation {
-  id          String    @id @default(uuid()) @db.Uuid
-  cabinetId   String    @db.Uuid
-  email       String
-  role        Role
-  tokenHash   String    @unique
-  expireLe    DateTime
-  accepteeLe  DateTime?
-  revoqueeLe  DateTime?
-  creeParId   String    @db.Uuid
-  createdAt   DateTime  @default(now())
+  id         String    @id @default(uuid()) @db.Uuid
+  cabinetId  String    @db.Uuid
+  email      String
+  role       Role
+  tokenHash  String    @unique
+  expireLe   DateTime
+  accepteeLe DateTime?
+  revoqueeLe DateTime?
+  creeParId  String    @db.Uuid
+  createdAt  DateTime  @default(now())
+  /// Portail (COM-02) : parties représentées par le compte invité, rattachées à l'acceptation.
+  partieIds  String[]  @default([]) @db.Uuid
 
   cabinet Cabinet @relation(fields: [cabinetId], references: [id])
 
@@ -303,8 +360,9 @@ model Partie {
   importLotId String?    @db.Uuid
   sourceKey   String?
 
-  cabinet      Cabinet         @relation(fields: [cabinetId], references: [id])
+  cabinet      Cabinet           @relation(fields: [cabinetId], references: [id])
   dossiers     PartieDossier[]
+  procedures   PartieProcedure[]
   accesClients AccesClient[]
   factures     Facture[]
   paiements    Paiement[]
@@ -342,16 +400,74 @@ model Procedure {
   chambre             String?
   juge                String?
   ouverteLe           DateTime? @db.Date
+  /// Nature de l'instance (fond, référé, injonction, exécution…), libre : la liste vient du cabinet.
+  nature              String?
+  /// Voie de recours ayant ouvert cette instance (APPEL, CASSATION…), si elle découle d'une décision.
+  typeRecours         String?
   version             Int       @default(1)
   createdAt           DateTime  @default(now())
+  creeParId           String?   @db.Uuid
 
-  dossier   Dossier     @relation(fields: [dossierId, cabinetId], references: [id, cabinetId])
-  parent    Procedure?  @relation("ProcedureParente", fields: [parentId, cabinetId], references: [id, cabinetId])
-  enfants   Procedure[] @relation("ProcedureParente")
-  audiences Audience[]
+  dossier    Dossier               @relation(fields: [dossierId, cabinetId], references: [id, cabinetId])
+  parent     Procedure?            @relation("ProcedureParente", fields: [parentId, cabinetId], references: [id, cabinetId])
+  enfants    Procedure[]           @relation("ProcedureParente")
+  audiences  Audience[]
+  parties    PartieProcedure[]
+  evenements EvenementJudiciaire[]
+  suivi      SuiviJudiciaire?
 
   @@unique([id, cabinetId])
   @@index([cabinetId, referenceJudiciaire])
+  @@index([dossierId])
+}
+
+/// Parties d'une instance donnée (l'appelant n'est pas forcément le demandeur de première instance).
+model PartieProcedure {
+  id          String     @id @default(uuid()) @db.Uuid
+  cabinetId   String     @db.Uuid
+  procedureId String     @db.Uuid
+  partieId    String     @db.Uuid
+  role        RolePartie
+  qualite     String?
+
+  procedure Procedure @relation(fields: [procedureId, cabinetId], references: [id, cabinetId], onDelete: Cascade)
+  partie    Partie    @relation(fields: [partieId, cabinetId], references: [id, cabinetId])
+
+  @@unique([procedureId, partieId, role])
+}
+
+/// Fait de procédure daté (JUD-01) : expertise, décision, notification, recours, exécution.
+/// Chaque fait garde sa source, son auteur et sa date d'enregistrement (chronologie).
+/// Une notification ou un recours pointe vers la décision visée (lieAId) ; un recours pointe vers l'instance qu'il ouvre.
+model EvenementJudiciaire {
+  id               String        @id @default(uuid()) @db.Uuid
+  cabinetId        String        @db.Uuid
+  dossierId        String        @db.Uuid
+  procedureId      String        @db.Uuid
+  type             TypeEvenement
+  date             DateTime?     @db.Date
+  libelle          String
+  details          Json          @default("{}")
+  lieAId           String?       @db.Uuid
+  procedureCibleId String?       @db.Uuid
+  partieId         String?       @db.Uuid
+  source           SourceDonnee  @default(SAISIE)
+  cleExterne       String?
+  empreinteExterne String?       @db.Char(64)
+  auteurId         String?       @db.Uuid
+  version          Int           @default(1)
+  annuleLe         DateTime?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  procedure Procedure             @relation(fields: [procedureId, cabinetId], references: [id, cabinetId])
+  lieA      EvenementJudiciaire?  @relation("EvenementLie", fields: [lieAId], references: [id])
+  lies      EvenementJudiciaire[] @relation("EvenementLie")
+
+  @@unique([id, cabinetId])
+  /// Déduplication des faits importés : une clé externe par instance et par source.
+  @@unique([procedureId, source, cleExterne])
+  @@index([dossierId, date])
 }
 
 model Audience {
@@ -370,6 +486,8 @@ model Audience {
   statut        AudienceStatut @default(PROGRAMMEE)
   resultat      String?
   decision      String?
+  /// Auteur de la saisie (chronologie JUD-01) ; null pour une audience reprise ou importée.
+  creeParId     String?        @db.Uuid
   version       Int            @default(1)
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
@@ -455,35 +573,199 @@ model DocumentVersion {
 
 /// Élément explicitement publié pour un client (portail, SEC-02 / COM-02).
 model Publication {
-  id         String    @id @default(uuid()) @db.Uuid
-  cabinetId  String    @db.Uuid
-  dossierId  String    @db.Uuid
-  partieId   String    @db.Uuid
-  versionId  String?   @db.Uuid
-  audienceId String?   @db.Uuid
-  publieParId String   @db.Uuid
-  publieLe   DateTime  @default(now())
-  retireLe   DateTime?
+  id          String    @id @default(uuid()) @db.Uuid
+  cabinetId   String    @db.Uuid
+  dossierId   String    @db.Uuid
+  partieId    String    @db.Uuid
+  versionId   String?   @db.Uuid
+  audienceId  String?   @db.Uuid
+  /// DOCUMENT (versionId), AUDIENCE (audienceId) ou STATUT (contenu : état communiqué au client).
+  type        String    @default("DOCUMENT")
+  contenu     Json?
+  publieParId String    @db.Uuid
+  publieLe    DateTime  @default(now())
+  retireLe    DateTime?
 
   version DocumentVersion? @relation(fields: [versionId], references: [id])
 
   @@index([partieId, dossierId])
 }
 
+/// Délai judiciaire (JUD-02). Calculé par le moteur de règles, jamais considéré comme sûr sans validation humaine :
+/// A_VERIFIER (règle ou date manquante, attribué et rappelé) → CALCULEE (calcul explicable) → VALIDEE.
 model Echeance {
-  id        String         @id @default(uuid()) @db.Uuid
-  cabinetId String         @db.Uuid
-  dossierId String         @db.Uuid
-  libelle   String
-  date      DateTime?      @db.Date
-  source    String?
-  statut    EcheanceStatut @default(A_VERIFIER)
-  version   Int            @default(1)
-  createdAt DateTime       @default(now())
+  id            String         @id @default(uuid()) @db.Uuid
+  cabinetId     String         @db.Uuid
+  dossierId     String         @db.Uuid
+  procedureId   String?        @db.Uuid
+  /// Décision visée et fait déclencheur (notification, décision) retenus pour le calcul.
+  decisionId    String?        @db.Uuid
+  declencheurId String?        @db.Uuid
+  typeRecours   String?
+  libelle       String
+  date          DateTime?      @db.Date
+  dateDepart    DateTime?      @db.Date
+  regleId       String?        @db.Uuid
+  /// Explication pas à pas du calcul (règle, version, source, étapes, reports).
+  calcul        Json?
+  motif         String?
+  source        String?
+  statut        EcheanceStatut @default(A_VERIFIER)
+  attribueAId   String?        @db.Uuid
+  valideParId   String?        @db.Uuid
+  valideLe      DateTime?
+  version       Int            @default(1)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @default(now()) @updatedAt
 
-  dossier Dossier @relation(fields: [dossierId, cabinetId], references: [id, cabinetId])
+  dossier Dossier     @relation(fields: [dossierId, cabinetId], references: [id, cabinetId])
+  regle   RegleDelai? @relation(fields: [regleId], references: [id])
 
+  @@unique([id, cabinetId])
   @@index([cabinetId, date])
+  @@index([cabinetId, statut])
+  @@index([decisionId])
+}
+
+/// Jeu de règles de délais versionné (JUD-02). Les règles et les jours non ouvrés sont fournis et validés
+/// par un juriste : seul un jeu VALIDE est utilisé. Un jeu « fictif » sert uniquement aux tests et à la démonstration.
+model JeuRegles {
+  id              String            @id @default(uuid()) @db.Uuid
+  cabinetId       String            @db.Uuid
+  code            String
+  version         Int
+  libelle         String
+  source          String
+  fictif          Boolean           @default(false)
+  statut          StatutReferentiel @default(BROUILLON)
+  valideParNom    String?
+  valideReference String?
+  enregistreParId String?           @db.Uuid
+  valideLe        DateTime?
+  creeParId       String            @db.Uuid
+  createdAt       DateTime          @default(now())
+
+  regles         RegleDelai[]
+  joursNonOuvres JourNonOuvre[]
+
+  @@unique([id, cabinetId])
+  @@unique([cabinetId, code, version])
+}
+
+model RegleDelai {
+  id                 String        @id @default(uuid()) @db.Uuid
+  cabinetId          String        @db.Uuid
+  jeuId              String        @db.Uuid
+  code               String
+  libelle            String
+  typeRecours        String
+  /// Niveau et nature de l'instance où la décision est rendue (null : toute instance).
+  niveau             Niveau?
+  nature             String?
+  declencheur        TypeEvenement
+  duree              Int
+  unite              UniteDelai
+  comptage           ModeComptage  @default(CALENDAIRE)
+  /// Jours de semaine non ouvrés (0 = dimanche … 6 = samedi).
+  joursSemaineExclus Int[]         @default([])
+  /// Le jour du fait déclencheur n'est pas compté.
+  premierJourExclu   Boolean       @default(true)
+  /// Délai franc : le dernier jour n'est pas compté non plus.
+  dernierJourExclu   Boolean       @default(false)
+  /// Une échéance tombant un jour non ouvré est reportée au premier jour ouvré suivant.
+  reportSiNonOuvre   Boolean       @default(true)
+  effetDu            DateTime      @db.Date
+  effetAu            DateTime?     @db.Date
+  source             String
+
+  jeu       JeuRegles  @relation(fields: [jeuId, cabinetId], references: [id, cabinetId], onDelete: Cascade)
+  echeances Echeance[]
+
+  @@unique([jeuId, code])
+  @@index([cabinetId, typeRecours, declencheur])
+}
+
+model JourNonOuvre {
+  id        String   @id @default(uuid()) @db.Uuid
+  cabinetId String   @db.Uuid
+  jeuId     String   @db.Uuid
+  date      DateTime @db.Date
+  libelle   String
+
+  jeu JeuRegles @relation(fields: [jeuId, cabinetId], references: [id, cabinetId], onDelete: Cascade)
+
+  @@unique([jeuId, date])
+}
+
+/// Suivi d'une instance auprès d'une source externe (JUD-03, Mahakim). L'adaptateur est désactivable ;
+/// la saisie manuelle reste toujours possible et l'âge des données est calculé depuis dernierSucces.
+model SuiviJudiciaire {
+  id                String    @id @default(uuid()) @db.Uuid
+  cabinetId         String    @db.Uuid
+  procedureId       String    @db.Uuid
+  source            String    @default("MAHAKIM")
+  reference         String
+  tribunal          String
+  actif             Boolean   @default(true)
+  dernierEssai      DateTime?
+  dernierSucces     DateTime?
+  dernierChangement DateTime?
+  echecsConsecutifs Int       @default(0)
+  derniereErreur    String?
+  prochainEssai     DateTime  @default(now())
+  creeParId         String    @db.Uuid
+  createdAt         DateTime  @default(now())
+
+  procedure   Procedure                @relation(fields: [procedureId, cabinetId], references: [id, cabinetId])
+  journal     JournalSynchronisation[]
+  divergences Divergence[]
+
+  @@unique([id, cabinetId])
+  @@unique([procedureId, cabinetId])
+  @@index([actif, prochainEssai])
+}
+
+model JournalSynchronisation {
+  id           String          @id @default(uuid()) @db.Uuid
+  cabinetId    String          @db.Uuid
+  suiviId      String          @db.Uuid
+  debut        DateTime
+  fin          DateTime
+  resultat     ResultatSynchro
+  nouveaux     Int             @default(0)
+  inchanges    Int             @default(0)
+  divergences  Int             @default(0)
+  erreur       String?
+  declenchePar String?         @db.Uuid
+
+  suivi SuiviJudiciaire @relation(fields: [suiviId, cabinetId], references: [id, cabinetId], onDelete: Cascade)
+
+  @@index([suiviId, debut])
+}
+
+/// Écart entre la source externe et le cabinet : rien n'est écrasé sans validation humaine.
+model Divergence {
+  id            String           @id @default(uuid()) @db.Uuid
+  cabinetId     String           @db.Uuid
+  suiviId       String           @db.Uuid
+  dossierId     String           @db.Uuid
+  procedureId   String           @db.Uuid
+  nature        String
+  cleExterne    String
+  empreinte     String           @db.Char(64)
+  evenementId   String?          @db.Uuid
+  audienceId    String?          @db.Uuid
+  valeurInterne Json?
+  valeurExterne Json
+  statut        StatutDivergence @default(A_TRAITER)
+  traiteParId   String?          @db.Uuid
+  traiteLe      DateTime?
+  createdAt     DateTime         @default(now())
+
+  suivi SuiviJudiciaire @relation(fields: [suiviId, cabinetId], references: [id, cabinetId], onDelete: Cascade)
+
+  @@unique([suiviId, cleExterne, empreinte, nature])
+  @@index([cabinetId, statut])
 }
 
 model Convention {
@@ -608,22 +890,94 @@ model Frais {
 
 /// File transactionnelle des notifications (COM-01) : écrite dans la même transaction que l'événement.
 model Notification {
-  id            String             @id @default(uuid()) @db.Uuid
-  cabinetId     String             @db.Uuid
-  canal         Canal
-  destinataire  String
-  evenementCle  String
-  modele        String?
-  payload       Json
-  statut        NotificationStatut @default(EN_ATTENTE)
-  tentatives    Int                @default(0)
-  derniereErreur String?
-  planifieeLe   DateTime           @default(now())
-  envoyeeLe     DateTime?
-  createdAt     DateTime           @default(now())
+  id               String             @id @default(uuid()) @db.Uuid
+  cabinetId        String             @db.Uuid
+  canal            Canal
+  /// Identifiant du destinataire : appartenance (MEMBRE) ou partie (PARTIE). L'adresse est résolue à l'envoi.
+  destinataire     String
+  destinataireType String             @default("MEMBRE")
+  dossierId        String?            @db.Uuid
+  evenementCle     String
+  modele           String?
+  modeleVersion    Int?
+  payload          Json
+  statut           NotificationStatut @default(EN_ATTENTE)
+  tentatives       Int                @default(0)
+  derniereErreur   String?
+  planifieeLe      DateTime           @default(now())
+  envoyeeLe        DateTime?
+  fournisseurId    String?
+  annuleeLe        DateTime?
+  createdAt        DateTime           @default(now())
 
+  journal NotificationJournal[]
+
+  /// Déduplication : un message par événement, destinataire et canal.
   @@unique([cabinetId, evenementCle, destinataire, canal])
   @@index([statut, planifieeLe])
+  @@index([cabinetId, statut])
+  @@index([fournisseurId])
+}
+
+/// Historique des statuts d'une notification (worker, utilisateur, rappel du fournisseur).
+model NotificationJournal {
+  id             BigInt             @id @default(autoincrement())
+  notificationId String             @db.Uuid
+  statut         NotificationStatut
+  origine        String
+  detail         String?
+  acteurId       String?            @db.Uuid
+  at             DateTime           @default(now())
+
+  notification Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+
+  @@index([notificationId, at])
+}
+
+/// Rappels (callbacks) signés des fournisseurs déjà traités : un rejeu ne crée aucun doublon.
+model RappelFournisseur {
+  id             String   @id @default(uuid()) @db.Uuid
+  fournisseur    String
+  evenementId    String
+  notificationId String?  @db.Uuid
+  statut         String
+  recuLe         DateTime @default(now())
+
+  @@unique([fournisseur, evenementId])
+}
+
+/// Préférence de contact d'un destinataire : canaux acceptés par ordre de préférence et langue.
+model PreferenceContact {
+  id             String   @id @default(uuid()) @db.Uuid
+  cabinetId      String   @db.Uuid
+  partieId       String?  @db.Uuid
+  appartenanceId String?  @db.Uuid
+  canaux         Canal[]  @default([])
+  langue         String   @default("ar")
+  version        Int      @default(1)
+  updatedAt      DateTime @default(now()) @updatedAt
+
+  @@unique([cabinetId, partieId])
+  @@unique([cabinetId, appartenanceId])
+}
+
+/// Modèle de message versionné ; seuls les modèles VALIDE partent vers un canal externe.
+model ModeleMessage {
+  id          String            @id @default(uuid()) @db.Uuid
+  cabinetId   String            @db.Uuid
+  code        String
+  canal       Canal
+  langue      String            @default("ar")
+  version     Int
+  sujet       String?
+  corps       String
+  statut      StatutReferentiel @default(BROUILLON)
+  creeParId   String            @db.Uuid
+  valideParId String?           @db.Uuid
+  valideLe    DateTime?
+  createdAt   DateTime          @default(now())
+
+  @@unique([cabinetId, code, canal, langue, version])
 }
 
 /// Journal d'audit : insertion seule (déclencheurs SQL interdisant UPDATE, DELETE et TRUNCATE).
@@ -657,17 +1011,17 @@ model CleIdempotence {
 }
 
 model ImportLot {
-  id         String       @id @default(uuid()) @db.Uuid
-  cabinetId  String       @db.Uuid
-  sourceId   String
-  empreinte  String       @db.Char(64)
-  nomSource  String?
-  statut     ImportStatut @default(EN_COURS)
-  rapport    Json
-  creeParId  String       @db.Uuid
-  createdAt  DateTime     @default(now())
-  termineLe  DateTime?
-  annuleLe   DateTime?
+  id        String       @id @default(uuid()) @db.Uuid
+  cabinetId String       @db.Uuid
+  sourceId  String
+  empreinte String       @db.Char(64)
+  nomSource String?
+  statut    ImportStatut @default(EN_COURS)
+  rapport   Json
+  creeParId String       @db.Uuid
+  createdAt DateTime     @default(now())
+  termineLe DateTime?
+  annuleLe  DateTime?
 
   cabinet Cabinet @relation(fields: [cabinetId], references: [id])
 

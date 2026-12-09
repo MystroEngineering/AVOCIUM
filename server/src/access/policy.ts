@@ -17,6 +17,10 @@ export const ACTIONS = [
   'document.lire', 'document.deposer', 'document.retirer', 'document.publier',
   'finance.lire', 'finance.ecrire', 'finance.annuler', 'finance.synthese',
   'utilisateur.gerer', 'audit.lire', 'import.executer',
+  // Lot P2 : procédures, délais, suivi externe, notifications, portail.
+  'judiciaire.lire', 'judiciaire.ecrire', 'delai.lire', 'delai.valider', 'regle.gerer',
+  'suivi.gerer', 'divergence.traiter', 'notification.lire', 'notification.gerer', 'notification.configurer',
+  'portail.publier', 'portail.inviter',
 ] as const;
 export type Action = (typeof ACTIONS)[number];
 
@@ -41,6 +45,20 @@ export const MATRICE: Record<Action, Partial<Record<Role, Portee>>> = {
   'utilisateur.gerer': { ASSOCIE: 'cabinet', ADMIN: 'cabinet' },
   'audit.lire': { ASSOCIE: 'cabinet' },
   'import.executer': { ASSOCIE: 'cabinet' },
+  'judiciaire.lire': { ASSOCIE: 'cabinet', AVOCAT: 'affecte', SECRETAIRE: 'affecte' },
+  'judiciaire.ecrire': { ASSOCIE: 'cabinet', AVOCAT: 'affecte', SECRETAIRE: 'affecte' },
+  'delai.lire': { ASSOCIE: 'cabinet', AVOCAT: 'affecte', SECRETAIRE: 'affecte' },
+  // Un délai n'est tenu pour sûr qu'après validation par un avocat (JUD-02).
+  'delai.valider': { ASSOCIE: 'cabinet', AVOCAT: 'affecte' },
+  // Référentiel de règles : saisi et enregistré validé par l'associé, sur la base de la validation d'un juriste.
+  'regle.gerer': { ASSOCIE: 'cabinet' },
+  'suivi.gerer': { ASSOCIE: 'cabinet', AVOCAT: 'affecte', SECRETAIRE: 'affecte' },
+  'divergence.traiter': { ASSOCIE: 'cabinet', AVOCAT: 'affecte' },
+  'notification.lire': { ASSOCIE: 'cabinet', AVOCAT: 'affecte', SECRETAIRE: 'affecte' },
+  'notification.gerer': { ASSOCIE: 'cabinet', AVOCAT: 'affecte', SECRETAIRE: 'affecte' },
+  'notification.configurer': { ASSOCIE: 'cabinet' },
+  'portail.publier': { ASSOCIE: 'cabinet', AVOCAT: 'affecte' },
+  'portail.inviter': { ASSOCIE: 'cabinet', AVOCAT: 'cabinet' },
 };
 
 /** La comptabilité ne voit et ne dépose que les justificatifs financiers. */

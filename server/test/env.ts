@@ -27,3 +27,9 @@ if (process.env.TEST_CLAMAV_HOST) {
   process.env.CLAMAV_HOST = process.env.TEST_CLAMAV_HOST;
   process.env.CLAMAV_PORT = process.env.TEST_CLAMAV_PORT || '3310';
 }
+
+// Lot P2 : fournisseur de messages simulé, rappels signés avec un secret de test, simulateur Mahakim (données fictives).
+process.env.NOTIF_FOURNISSEUR = 'simule';
+process.env.NOTIF_RAPPEL_SECRET = 'secret-de-test-rappels-fournisseur-0123456789';
+process.env.MAHAKIM_MODE = 'simulateur';
+process.env.MAHAKIM_DELAI_MS = '300';

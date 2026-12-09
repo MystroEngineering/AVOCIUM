@@ -1,0 +1,50 @@
+{
+  "avertissement": "DONNÉES FICTIVES — ces règles ne reflètent pas le droit marocain. Elles servent uniquement à vérifier le moteur. Les règles réelles doivent être fournies et validées par un juriste marocain avant toute utilisation.",
+  "jeux": [
+    {
+      "code": "FICTIF-TEST",
+      "version": 1,
+      "libelle": "Référentiel fictif de test",
+      "source": "Données de test inventées (aucune source juridique)",
+      "fictif": true,
+      "joursNonOuvres": [
+        { "date": "2026-12-25", "libelle": "Jour non ouvré fictif A" },
+        { "date": "2027-03-01", "libelle": "Jour non ouvré fictif B" }
+      ],
+      "regles": [
+        { "code": "F-APPEL", "libelle": "Appel (fictif)", "typeRecours": "APPEL", "niveau": "PREMIERE_INSTANCE", "nature": null, "declencheur": "NOTIFICATION", "duree": 30, "unite": "JOURS", "comptage": "CALENDAIRE", "joursSemaineExclus": [0], "premierJourExclu": true, "dernierJourExclu": false, "reportSiNonOuvre": true, "effetDu": "2000-01-01", "effetAu": null, "source": "Règle fictive F-APPEL" },
+        { "code": "F-CASSATION", "libelle": "Cassation (fictif)", "typeRecours": "CASSATION", "niveau": "APPEL", "nature": null, "declencheur": "NOTIFICATION", "duree": 1, "unite": "MOIS", "comptage": "CALENDAIRE", "joursSemaineExclus": [0], "premierJourExclu": true, "dernierJourExclu": false, "reportSiNonOuvre": true, "effetDu": "2000-01-01", "effetAu": null, "source": "Règle fictive F-CASSATION" },
+        { "code": "F-OPPOSITION", "libelle": "Opposition (fictif)", "typeRecours": "OPPOSITION", "niveau": null, "nature": null, "declencheur": "NOTIFICATION", "duree": 10, "unite": "JOURS", "comptage": "OUVRABLE", "joursSemaineExclus": [0, 6], "premierJourExclu": true, "dernierJourExclu": false, "reportSiNonOuvre": true, "effetDu": "2000-01-01", "effetAu": null, "source": "Règle fictive F-OPPOSITION" },
+        { "code": "F-RETRACTATION", "libelle": "Rétractation, délai franc (fictif)", "typeRecours": "RETRACTATION", "niveau": null, "nature": null, "declencheur": "DECISION", "duree": 8, "unite": "JOURS", "comptage": "CALENDAIRE", "joursSemaineExclus": [0], "premierJourExclu": true, "dernierJourExclu": true, "reportSiNonOuvre": true, "effetDu": "2000-01-01", "effetAu": null, "source": "Règle fictive F-RETRACTATION" }
+      ]
+    },
+    {
+      "code": "FICTIF-TEST",
+      "version": 2,
+      "libelle": "Référentiel fictif de test — changement de règle au 2027-01-01",
+      "source": "Données de test inventées (aucune source juridique)",
+      "fictif": true,
+      "joursNonOuvres": [
+        { "date": "2026-12-25", "libelle": "Jour non ouvré fictif A" },
+        { "date": "2027-03-01", "libelle": "Jour non ouvré fictif B" }
+      ],
+      "regles": [
+        { "code": "F-APPEL-2027", "libelle": "Appel (fictif, nouvelle durée)", "typeRecours": "APPEL", "niveau": "PREMIERE_INSTANCE", "nature": null, "declencheur": "NOTIFICATION", "duree": 15, "unite": "JOURS", "comptage": "CALENDAIRE", "joursSemaineExclus": [0], "premierJourExclu": true, "dernierJourExclu": false, "reportSiNonOuvre": true, "effetDu": "2027-01-01", "effetAu": null, "source": "Règle fictive F-APPEL-2027" }
+      ]
+    }
+  ],
+  "cas": [
+    { "nom": "délai simple en jours", "typeRecours": "APPEL", "declencheur": "NOTIFICATION", "niveau": "PREMIERE_INSTANCE", "dateFait": "2026-11-10", "regle": "F-APPEL", "echeance": "2026-12-10", "etapes": ["DEPART", "PREMIER_JOUR_EXCLU", "AJOUT_JOURS", "ECHEANCE"] },
+    { "nom": "échéance un jour non ouvré du calendrier : report", "typeRecours": "APPEL", "declencheur": "NOTIFICATION", "niveau": "PREMIERE_INSTANCE", "dateFait": "2026-11-25", "regle": "F-APPEL", "echeance": "2026-12-26", "etapes": ["DEPART", "PREMIER_JOUR_EXCLU", "AJOUT_JOURS", "REPORT", "ECHEANCE"] },
+    { "nom": "échéance un jour de semaine exclu : report", "typeRecours": "APPEL", "declencheur": "NOTIFICATION", "niveau": "PREMIERE_INSTANCE", "dateFait": "2026-11-27", "regle": "F-APPEL", "echeance": "2026-12-28", "etapes": ["DEPART", "PREMIER_JOUR_EXCLU", "AJOUT_JOURS", "REPORT", "ECHEANCE"] },
+    { "nom": "changement de règle : fait postérieur à la date d'effet", "typeRecours": "APPEL", "declencheur": "NOTIFICATION", "niveau": "PREMIERE_INSTANCE", "dateFait": "2027-01-05", "regle": "F-APPEL-2027", "echeance": "2027-01-20" },
+    { "nom": "saisie rétroactive : la règle en vigueur à la date du fait s'applique", "typeRecours": "APPEL", "declencheur": "NOTIFICATION", "niveau": "PREMIERE_INSTANCE", "dateFait": "2026-12-20", "regle": "F-APPEL", "echeance": "2027-01-19" },
+    { "nom": "fin de mois puis double report (dimanche, jour non ouvré)", "typeRecours": "CASSATION", "declencheur": "NOTIFICATION", "niveau": "APPEL", "dateFait": "2027-01-31", "regle": "F-CASSATION", "echeance": "2027-03-02", "etapes": ["DEPART", "PREMIER_JOUR_EXCLU", "AJOUT_MOIS", "FIN_DE_MOIS", "REPORT", "REPORT", "ECHEANCE"] },
+    { "nom": "fin de mois en année bissextile", "typeRecours": "CASSATION", "declencheur": "NOTIFICATION", "niveau": "APPEL", "dateFait": "2028-01-31", "regle": "F-CASSATION", "echeance": "2028-02-29" },
+    { "nom": "jours ouvrés : week-ends et jour non ouvré ignorés", "typeRecours": "OPPOSITION", "declencheur": "NOTIFICATION", "niveau": "PREMIERE_INSTANCE", "dateFait": "2026-12-18", "regle": "F-OPPOSITION", "echeance": "2027-01-04" },
+    { "nom": "délai franc", "typeRecours": "RETRACTATION", "declencheur": "DECISION", "niveau": "APPEL", "dateFait": "2026-11-02", "regle": "F-RETRACTATION", "echeance": "2026-11-11", "etapes": ["DEPART", "PREMIER_JOUR_EXCLU", "AJOUT_JOURS", "DELAI_FRANC", "ECHEANCE"] },
+    { "nom": "voie de recours absente du référentiel", "typeRecours": "TIERCE_OPPOSITION", "declencheur": "NOTIFICATION", "niveau": "PREMIERE_INSTANCE", "dateFait": "2026-11-10", "regle": null },
+    { "nom": "règle non prévue pour ce niveau d'instance", "typeRecours": "CASSATION", "declencheur": "NOTIFICATION", "niveau": "PREMIERE_INSTANCE", "dateFait": "2026-11-10", "regle": null },
+    { "nom": "fait antérieur à toute règle en vigueur", "typeRecours": "APPEL", "declencheur": "NOTIFICATION", "niveau": "PREMIERE_INSTANCE", "dateFait": "1999-06-01", "regle": null }
+  ]
+}

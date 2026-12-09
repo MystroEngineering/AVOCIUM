@@ -41,7 +41,7 @@ const modification = z.object({
   statut: z.nativeEnum(DossierStatut).optional(), niveau: z.nativeEnum(Niveau).optional(), etape: z.string().max(60).nullable().optional(),
   ouvertLe: dateIso.optional(), complements: complementsSchema.optional(),
 });
-const modificationProcedure = procedureSaisie.extend({ version: z.number().int().positive() });
+const modificationProcedure = procedureSaisie.extend({ version: z.number().int().positive(), nature: z.string().trim().toUpperCase().regex(/^[A-Z][A-Z0-9_]{1,39}$/).nullable().optional(), ouverteLe: dateIso.nullable().optional() });
 const ajoutPartie = partieDossier;
 const listeDossiers = paginationSchema(['updatedAt', 'reference', 'ouvertLe'] as const).extend({ q: z.string().trim().max(100).optional(), statut: z.nativeEnum(DossierStatut).optional() });
 const affectation = z.object({ appartenanceId: uuid, fonction: z.enum(['RESPONSABLE', 'COLLABORATEUR', 'SECRETAIRE']).default('COLLABORATEUR') });
@@ -97,7 +97,7 @@ export class DossiersController {
       this.prisma.dossier.count({ where }),
     ]);
     // Portail client : pas de noms de parties ni de compléments internes (mêmes règles que la fiche).
-    const visible = actor.role === 'CLIENT' ? (row: DossierResume) => ({ ...resumeDto(row), clients: [], adversaires: [], complements: {} }) : resumeDto;
+    const visible = actor.role === 'CLIENT' ? (row: DossierResume) => ({ ...resumeDto(row), clients: [], adversaires: [], complements: {}, description: null, etape: null }) : resumeDto;
     return page(rows.map(visible), total, params);
   }
 
@@ -122,7 +122,8 @@ export class DossiersController {
     ]);
     return {
       ...dossierDto(dossier),
-      ...(actor.role === 'CLIENT' ? { complements: {} } : {}),
+      // Portail : ni notes internes (description, étape), ni compléments.
+      ...(actor.role === 'CLIENT' ? { complements: {}, description: null, etape: null } : {}),
       parties: parties.map(item => ({ id: item.id, partieId: item.partieId, nom: item.partie.nom, type: item.partie.type, role: item.role, qualite: item.qualite, identifiant: item.partie.identifiant, telephone: item.partie.telephone, email: item.partie.email })),
       affectations: affectations.map(item => ({ id: item.id, appartenanceId: item.appartenanceId, nom: item.appartenance.utilisateur.nom, role: item.appartenance.role, fonction: item.fonction })),
       procedures: procedures.map(procedureDto),
@@ -145,7 +146,7 @@ export class DossiersController {
       const created = await tx.dossier.create({ data: { cabinetId: actor.cabinetId, reference, objet: body.objet, description: body.description, type: body.type, niveau: body.niveau, etape: body.etape, ouvertLe: toDate(body.ouvertLe), statut: body.statut ?? 'EN_COURS', complements: body.complements ?? {} } });
       // Procédure principale : juridiction et référence judiciaire saisies avec le dossier.
       if (body.procedure && Object.values(body.procedure).some(Boolean)) {
-        await tx.procedure.create({ data: { cabinetId: actor.cabinetId, dossierId: created.id, niveau: body.niveau, ...body.procedure } });
+        await tx.procedure.create({ data: { cabinetId: actor.cabinetId, dossierId: created.id, niveau: body.niveau, ouverteLe: toDate(body.ouvertLe), creeParId: actor.utilisateurId, ...body.procedure } });
       }
       for (const item of body.parties) {
         let partieId = item.partieId;
@@ -215,21 +216,14 @@ export class DossiersController {
     await this.audit.log(actor, { action: 'dossier.desaffecter', objetType: 'Dossier', objetId: id, details: { affectationId } });
   }
 
-  /** Procédure (juridiction, référence judiciaire, chambre, juge) ajoutée à un dossier existant. */
-  @Post('dossiers/:id/procedures')
-  async creerProcedure(@Acteur() actor: Actor, @Param('id', new Zod(uuid)) id: string, @Body(new Zod(procedureSaisie)) body: z.infer<typeof procedureSaisie>) {
-    const dossier = await this.access.dossier(actor, 'dossier.modifier', id);
-    const row = await this.prisma.procedure.create({ data: { cabinetId: actor.cabinetId, dossierId: id, niveau: dossier.niveau, ...body } });
-    await this.audit.log(actor, { action: 'procedure.creer', objetType: 'Procedure', objetId: row.id, details: { dossierId: id } });
-    return procedureDto(row);
-  }
-
+  /** Les instances se créent par JudiciaireController (POST /dossiers/:id/procedures), avec parente, nature et parties. */
   @Patch('procedures/:id')
   async modifierProcedure(@Acteur() actor: Actor, @Param('id', new Zod(uuid)) id: string, @Body(new Zod(modificationProcedure)) body: z.infer<typeof modificationProcedure>) {
     const procedure = await this.prisma.procedure.findFirst({ where: { id, cabinetId: actor.cabinetId } });
     if (!procedure) throw notFound('Procédure');
     await this.access.dossier(actor, 'dossier.modifier', procedure.dossierId);
-    const { version, ...changes } = body;
+    const { version, ouverteLe, ...rest } = body;
+    const changes = { ...rest, ...(ouverteLe !== undefined ? { ouverteLe: ouverteLe ? toDate(ouverteLe) : null } : {}) };
     const updated = await this.prisma.procedure.updateMany({ where: { id, cabinetId: actor.cabinetId, version }, data: { ...changes, version: { increment: 1 } } });
     const current = await this.prisma.procedure.findUniqueOrThrow({ where: { id } });
     if (!updated.count) throw conflict('CONFLIT_VERSION', 'La procédure a été modifiée entre-temps.', { actuel: procedureDto(current) });

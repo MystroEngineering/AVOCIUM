@@ -110,6 +110,10 @@ Le droit indiqué renvoie à la [matrice des permissions](../matrice-permissions
 
 Le format d'export est `avocium-export-local` v1, produit par [src/migration.js](../../src/migration.js).
 
+### Lot P2
+
+Procédures et chronologie, délais, suivi externe, notifications et portail client : voir [../p2/README.md](../p2/README.md#routes-ajoutées).
+
 ### Audit et santé
 
 | Méthode et route | Droit | Notes |

@@ -9,6 +9,7 @@ import { conflict, invalid, notFound } from '../common/errors';
 import { Faults } from '../common/faults';
 import { IdempotencyService } from '../common/idempotency.service';
 import { PrismaService } from '../common/prisma.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { dateIso, fromDate, heure, toDate, uuid, Zod } from '../common/validation';
 
 const nouvelleAudience = z.object({
@@ -32,7 +33,7 @@ export const audienceDto = (row: AudienceRow) => ({
 
 @Controller()
 export class AudiencesController {
-  constructor(private readonly prisma: PrismaService, private readonly access: AccessService, private readonly audit: AuditService, private readonly idempotency: IdempotencyService, private readonly faults: Faults) {}
+  constructor(private readonly prisma: PrismaService, private readonly access: AccessService, private readonly audit: AuditService, private readonly idempotency: IdempotencyService, private readonly faults: Faults, private readonly notifications: NotificationsService) {}
 
   @Get('dossiers/:id/audiences')
   async lister(@Acteur() actor: Actor, @Param('id', new Zod(uuid)) id: string) {
@@ -58,10 +59,15 @@ export class AudiencesController {
   async creer(@Acteur() actor: Actor, @Param('id', new Zod(uuid)) id: string, @Body(new Zod(nouvelleAudience)) body: z.infer<typeof nouvelleAudience>) {
     await this.access.dossier(actor, 'audience.ecrire', id);
     await this.verifierResponsable(actor, body.responsableId);
-    const row = await this.prisma.audience.create({
-      data: { cabinetId: actor.cabinetId, dossierId: id, procedureId: body.procedureId, date: body.date ? toDate(body.date) : null, heure: body.heure, tribunal: body.tribunal, salle: body.salle, responsableId: body.responsableId, objet: body.objet, statut: body.date ? 'PROGRAMMEE' : 'A_DATER' },
+    if (body.procedureId && !(await this.prisma.procedure.count({ where: { id: body.procedureId, dossierId: id, cabinetId: actor.cabinetId } }))) throw invalid('Instance inconnue dans ce dossier.');
+    const row = await this.prisma.$transaction(async tx => {
+      const created = await tx.audience.create({
+        data: { cabinetId: actor.cabinetId, dossierId: id, procedureId: body.procedureId, date: body.date ? toDate(body.date) : null, heure: body.heure, tribunal: body.tribunal, salle: body.salle, responsableId: body.responsableId, objet: body.objet, statut: body.date ? 'PROGRAMMEE' : 'A_DATER', creeParId: actor.utilisateurId },
+      });
+      await this.notifications.planifierRappelsAudience(tx, actor.cabinetId, created.id, actor.utilisateurId);
+      await this.audit.log(actor, { action: 'audience.creer', objetType: 'Audience', objetId: created.id, details: { dossierId: id } }, tx);
+      return created;
     });
-    await this.audit.log(actor, { action: 'audience.creer', objetType: 'Audience', objetId: row.id, details: { dossierId: id } });
     return { audience: audienceDto(row), avertissements: await this.chevauchements(actor.cabinetId, row) };
   }
 
@@ -79,6 +85,7 @@ export class AudiencesController {
 
     const result = await this.idempotency.run(actor, key, `POST /audiences/${id}/renvoi`, body, async () => {
       const outcome = await this.prisma.$transaction(async tx => {
+        await this.notifications.annulerRappelsAudience(tx, id, body.renvoi ? 'Audience renvoyée' : 'Audience tenue', actor.utilisateurId);
         const updated = await tx.audience.updateMany({
           where: { id, cabinetId: actor.cabinetId, version: body.version },
           data: { statut: body.renvoi ? 'RENVOYEE' : 'TENUE', resultat: body.resultat, decision: body.decision, version: { increment: 1 } },
@@ -98,20 +105,20 @@ export class AudiencesController {
               cabinetId: actor.cabinetId, dossierId: current.dossierId, procedureId: current.procedureId, precedenteId: id,
               date: next.date ? toDate(next.date) : null, heure: next.heure ?? (next.date ? current.heure : null),
               tribunal: next.tribunal ?? current.tribunal, salle: next.salle ?? current.salle, responsableId: next.responsableId ?? current.responsableId,
-              objet: next.objet ?? current.objet, statut: next.date ? 'PROGRAMMEE' : 'A_DATER',
+              objet: next.objet ?? current.objet, statut: next.date ? 'PROGRAMMEE' : 'A_DATER', creeParId: actor.utilisateurId,
             },
           });
           this.faults.check('renvoi.apres-audience');
           if (!next.date) {
             tache = await tx.tache.create({ data: { cabinetId: actor.cabinetId, dossierId: current.dossierId, audienceId: suivante.id, titre: 'Compléter la date de renvoi', responsableId: suivante.responsableId } });
           }
-          // Les rappels de l'ancienne audience sont annulés ; le nouveau rappel est écrit dans la même transaction (file).
-          await tx.notification.updateMany({ where: { cabinetId: actor.cabinetId, evenementCle: { startsWith: `rappel:audience:${id}` }, statut: 'EN_ATTENTE' }, data: { statut: 'ANNULEE' } });
-          if (suivante.date && suivante.responsableId) {
-            await tx.notification.create({
-              data: { cabinetId: actor.cabinetId, canal: 'INTERNE', destinataire: suivante.responsableId, evenementCle: `rappel:audience:${suivante.id}`, modele: 'rappel_audience', payload: { audienceId: suivante.id, date: fromDate(suivante.date) } },
-            });
+          // Les rappels de l'ancienne audience sont annulés (tous canaux) ; ceux de la suivante sont écrits dans la même transaction (file).
+          // Les publications de l'audience au client suivent le renvoi : le client reçoit le rappel de la nouvelle date.
+          const publications = await tx.publication.findMany({ where: { audienceId: id, retireLe: null } });
+          for (const item of publications) {
+            await tx.publication.create({ data: { cabinetId: actor.cabinetId, dossierId: item.dossierId, partieId: item.partieId, audienceId: suivante.id, type: 'AUDIENCE', publieParId: actor.utilisateurId } });
           }
+          await this.notifications.planifierRappelsAudience(tx, actor.cabinetId, suivante.id, actor.utilisateurId);
         }
         await this.audit.log(actor, { action: body.renvoi ? 'audience.renvoi' : 'audience.resultat', objetType: 'Audience', objetId: id, details: { suivanteId: suivante?.id, sansDate: Boolean(body.renvoi && !body.renvoi.date) } }, tx);
         const origine = await tx.audience.findUniqueOrThrow({ where: { id } });

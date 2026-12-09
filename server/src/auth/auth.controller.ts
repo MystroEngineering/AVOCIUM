@@ -165,11 +165,19 @@ export class AuthController {
       if (!marked.count) throw new ApiError(410, 'INVITATION_INVALIDE', 'Invitation déjà utilisée.');
       const existing = await tx.utilisateur.findFirst({ where: { email: { equals: invitation.email, mode: 'insensitive' } } });
       const user = existing ?? (await tx.utilisateur.create({ data: { email: invitation.email.toLowerCase(), nom: body.nom, passwordHash: await hashPassword(body.motDePasse) } }));
+      // Un compte déjà membre du cabinet avec un autre rôle ne change pas de rôle par une invitation (ex. : un associé invité au portail).
+      const actuelle = await tx.appartenance.findUnique({ where: { cabinetId_utilisateurId: { cabinetId: invitation.cabinetId, utilisateurId: user.id } } });
+      if (actuelle?.actif && actuelle.role !== invitation.role) throw new ApiError(409, 'DEJA_MEMBRE', 'Ce compte est déjà membre du cabinet avec un autre rôle.');
       const appartenance = await tx.appartenance.upsert({
         where: { cabinetId_utilisateurId: { cabinetId: invitation.cabinetId, utilisateurId: user.id } },
         update: { role: invitation.role, actif: true },
         create: { cabinetId: invitation.cabinetId, utilisateurId: user.id, role: invitation.role },
       });
+      // Portail (COM-02) : rattachement aux clients représentés, limités aux parties du cabinet.
+      if (invitation.role === 'CLIENT' && invitation.partieIds.length) {
+        const parties = await tx.partie.findMany({ where: { id: { in: invitation.partieIds }, cabinetId: invitation.cabinetId }, select: { id: true } });
+        await tx.accesClient.createMany({ data: parties.map(partie => ({ cabinetId: invitation.cabinetId, appartenanceId: appartenance.id, partieId: partie.id })), skipDuplicates: true });
+      }
       await this.audit.log({ utilisateurId: user.id, cabinetId: invitation.cabinetId }, { action: 'auth.invitation.acceptee', objetType: 'Invitation', objetId: invitation.id, details: { role: invitation.role, compteExistant: Boolean(existing) } }, tx);
       return { utilisateurId: user.id, appartenanceId: appartenance.id };
     });

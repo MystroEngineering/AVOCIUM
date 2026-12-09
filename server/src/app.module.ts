@@ -20,6 +20,16 @@ import { FinanceController } from './finance/finance.controller';
 import { ImportsController } from './imports/imports.controller';
 import { ImportsService } from './imports/imports.service';
 import { UsersController } from './users/users.controller';
+import { DelaisController } from './delais/delais.controller';
+import { DelaisService } from './delais/delais.service';
+import { JudiciaireController } from './judiciaire/judiciaire.controller';
+import { SimulateurMahakim, SourcesJudiciaires } from './mahakim/source';
+import { SuiviController } from './mahakim/suivi.controller';
+import { SynchroService } from './mahakim/synchro.service';
+import { FournisseurSimule, Fournisseurs } from './notifications/fournisseurs';
+import { NotificationsController } from './notifications/notifications.controller';
+import { NotificationsService } from './notifications/notifications.service';
+import { PortailController } from './portail/portail.controller';
 
 @Controller('sante')
 class SanteController {
@@ -37,9 +47,12 @@ class SanteController {
     // Limitation des tentatives (SEC-04) : valeur par défaut, resserrée sur connexion, invitations, exports et dépôts.
     ThrottlerModule.forRoot({ throttlers: [{ name: 'default', ttl: 60_000, limit: 300 }], skipIf: () => process.env.THROTTLE_DISABLED === '1' }),
   ],
-  controllers: [SanteController, AuthController, UsersController, DossiersController, AudiencesController, FinanceController, DocumentsController, ImportsController, AuditController],
+  controllers: [SanteController, AuthController, UsersController, DossiersController, AudiencesController, FinanceController, DocumentsController, ImportsController, AuditController,
+    // Lot P2
+    JudiciaireController, DelaisController, SuiviController, NotificationsController, PortailController],
   providers: [
     PrismaService, AuditService, AccessService, SessionService, IdempotencyService, Faults, StorageService, DocumentsService, ImportsService,
+    NotificationsService, Fournisseurs, FournisseurSimule, DelaisService, SynchroService, SourcesJudiciaires, SimulateurMahakim,
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_FILTER, useClass: ErrorFilter },

@@ -95,6 +95,7 @@ export function poste(agent: ReturnType<typeof request.agent>, csrf: string) {
       return body ? call.send(body) : call;
     },
     patch: (url: string, body: object) => agent.patch('/api/v1' + url).set('X-CSRF-Token', csrf).send(body),
+    put: (url: string, body: object) => agent.put('/api/v1' + url).set('X-CSRF-Token', csrf).send(body),
     delete: (url: string) => agent.delete('/api/v1' + url).set('X-CSRF-Token', csrf),
     upload: (url: string, fields: Record<string, string>, file: Buffer, name: string) => {
       const call = agent.post('/api/v1' + url).set('X-CSRF-Token', csrf);

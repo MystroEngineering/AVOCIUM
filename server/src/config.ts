@@ -26,6 +26,14 @@ const schema = z.object({
   CLAMAV_PORT: z.coerce.number().int().positive().default(3310),
   SESSION_IDLE_MINUTES: z.coerce.number().int().positive().default(30),
   SESSION_ABSOLUTE_MINUTES: z.coerce.number().int().positive().default(720),
+  /** Notifications externes (COM-01) : « aucun » tant qu'aucun prestataire n'est contractualisé ; « simule » pour le développement et les tests. */
+  NOTIF_FOURNISSEUR: z.enum(['aucun', 'simule']).default('aucun'),
+  /** Secret partagé pour vérifier la signature des rappels (callbacks) des fournisseurs. */
+  NOTIF_RAPPEL_SECRET: optional.pipe(z.string().min(32, 'au moins 32 caractères').optional()),
+  /** Source judiciaire externe (JUD-03) : désactivée par défaut ; « simulateur » sur données fictives. Aucun accès réel sans autorisation écrite. */
+  MAHAKIM_MODE: z.enum(['desactive', 'simulateur']).default('desactive'),
+  MAHAKIM_DELAI_MS: z.coerce.number().int().min(100).max(120_000).default(10_000),
+  MAHAKIM_INTERVALLE_MINUTES: z.coerce.number().int().min(5).max(10_080).default(360),
 });
 
 export type Config = z.infer<typeof schema> & { secureCookies: boolean };
@@ -49,6 +57,8 @@ export function config(): Config {
     if (missing.length) throw new Error(`Stockage objet : ${missing.join(', ')} obligatoire(s) avec STORAGE_DRIVER=s3.`);
     if (strict && value.S3_ENDPOINT && !value.S3_ENDPOINT.startsWith('https://')) throw new Error('S3_ENDPOINT doit être en https en recette et en production (SEC-04).');
   }
+  if (value.NODE_ENV === 'production' && value.NOTIF_FOURNISSEUR === 'simule') throw new Error('Le fournisseur de notifications simulé est interdit en production (COM-01).');
+  if (value.NODE_ENV === 'production' && value.MAHAKIM_MODE === 'simulateur') throw new Error('Le simulateur Mahakim est interdit en production (JUD-03).');
   if (value.APP_ENCRYPTION_KEY === value.STORAGE_KEY) throw new Error('APP_ENCRYPTION_KEY et STORAGE_KEY doivent être distinctes.');
   if (value.BACKUP_KEY && [value.APP_ENCRYPTION_KEY, value.STORAGE_KEY].includes(value.BACKUP_KEY)) throw new Error('BACKUP_KEY doit être distincte des clés applicatives.');
   cached = { ...value, secureCookies: strict };

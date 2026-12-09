@@ -20,6 +20,8 @@ export async function createApp() {
   app.use(cookieParser());
   // Corps volumineux autorisé seulement pour la reprise de données (pièces encodées).
   app.use('/api/v1/imports', json({ limit: '200mb' }));
+  // Rappels des fournisseurs (COM-01) : corps brut conservé pour vérifier la signature HMAC.
+  app.use('/api/v1/notifications/rappels', json({ limit: '64kb', verify: (request, _response, buffer) => { (request as Request & { rawBody?: Buffer }).rawBody = Buffer.from(buffer); } }));
   app.use(json({ limit: '1mb' }));
   app.enableCors({ origin: cfg.APP_ORIGIN, credentials: true, allowedHeaders: ['Content-Type', 'X-CSRF-Token', 'Idempotency-Key'] });
   // Journal d'accès sans paramètres de requête, sans corps ni cookies (SEC-04).
