@@ -47,6 +47,26 @@ Cette version est destinée aux essais avec des données fictives. Les données 
 
 Ne pas importer de dossiers réels, données personnelles sensibles ou pièces confidentielles.
 
+## Serveur partagé (lot P0, en cours)
+
+Le dossier [server/](server/) contient l'API partagée : NestJS, PostgreSQL et migrations Prisma. Elle couvre le socle et la sécurité du cahier des charges v1.0 (SOC-01 à SOC-04, SEC-01 à SEC-06) :
+
+- comptes, MFA, sessions et droits par dossier ;
+- pièces en quarantaine et chiffrées ;
+- journal d'audit non modifiable ;
+- sauvegarde et restauration vérifiées ;
+- reprise des données des navigateurs.
+
+L'interface n'est pas encore branchée sur cette API : elle fonctionne toujours en local, comme décrit ci-dessus. Le bouton « تصدير البيانات للترحيل » (Paramètres) exporte les données de ce navigateur pour la reprise.
+
+- Démarrage, sauvegarde, reprise, retour arrière : [docs/p0/exploitation.md](docs/p0/exploitation.md)
+- Statut par exigence : [docs/p0/README.md](docs/p0/README.md)
+- Résultats de recette : [docs/p0/recette.md](docs/p0/recette.md)
+- API : [docs/p0/api-v1.md](docs/p0/api-v1.md)
+- Permissions : [docs/matrice-permissions.md](docs/matrice-permissions.md)
+- Sécurité et paramètres : [docs/p0/securite.md](docs/p0/securite.md)
+- Données personnelles : [docs/p0/donnees-personnelles.md](docs/p0/donnees-personnelles.md)
+
 ## Évolutions nécessaires avant production
 
 1. API Node.js (NestJS/Express) + PostgreSQL (Prisma), migrations, validation et transactions.

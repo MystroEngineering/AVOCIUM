@@ -1,0 +1,52 @@
+# Contrôles de chaque demande de fusion (cahier §8) : build, contrôles statiques, tests, audit, exercice de restauration.
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  front:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run build
+      - run: npm audit --omit=dev --audit-level=high
+
+  server:
+    runs-on: ubuntu-latest
+    defaults:
+      run: { working-directory: server }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: server/package-lock.json }
+      - run: npm ci
+      - run: npx prisma validate && npx prisma generate
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm run test:unit
+      - run: npm run test:integration
+      - name: Audit des dépendances de production
+        run: npm audit --omit=dev --audit-level=moderate
+      - name: Exercice de restauration (SEC-05) sur données fictives
+        run: |
+          cp .env.example .env
+          gen() { node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"; }
+          sed -i "s#^APP_ENCRYPTION_KEY=.*#APP_ENCRYPTION_KEY=$(gen)#; s#^STORAGE_KEY=.*#STORAGE_KEY=$(gen)#; s#^BACKUP_KEY=.*#BACKUP_KEY=$(gen)#" .env
+          npm run db:start
+          npm run db:migrate
+          npm run db:seed
+          npm run restore:verify
+          npm run db:stop
+      - name: Compte rendu de restauration
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: exercice-restauration
+          path: server/backups/exercices/
+          if-no-files-found: ignore
