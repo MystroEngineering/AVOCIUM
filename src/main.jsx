@@ -1,9 +1,21 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
+// Polices arabes auto-hébergées (OFL) : seules les déclarations sont chargées ici,
+// le fichier d'une police n'est téléchargé que si elle est choisie dans الإعدادات › المظهر.
+import '@fontsource/tajawal/400.css';
+import '@fontsource/tajawal/500.css';
+import '@fontsource/tajawal/700.css';
+import '@fontsource/tajawal/800.css';
+import '@fontsource-variable/readex-pro/wght.css';
+import '@fontsource-variable/cairo/wght.css';
+import '@fontsource/almarai/400.css';
+import '@fontsource/almarai/700.css';
+import '@fontsource/almarai/800.css';
 import '@fontsource/ibm-plex-sans-arabic/400.css';
 import '@fontsource/ibm-plex-sans-arabic/500.css';
 import '@fontsource/ibm-plex-sans-arabic/600.css';
 import '@fontsource/ibm-plex-sans-arabic/700.css';
+import '@fontsource-variable/noto-kufi-arabic/wght.css';
 import App from './App.jsx';
 import './styles.css';
 import './theme.css';

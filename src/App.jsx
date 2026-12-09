@@ -7,7 +7,7 @@ import DossierDetail from './DossierDetail.jsx';
 import DossierForm from './DossierForm.jsx';
 import Settings from './Settings.jsx';
 import { caseCollections, newId } from './caseModel.js';
-import { choices as settingChoices, defaultSettings, withDefaults } from './settings.js';
+import { choices as settingChoices, defaultSettings, fontFamily, withDefaults } from './settings.js';
 import { useEffect, useState } from 'react';
 import Analytics from './Analytics.jsx';
 import { downloadExport, sourceId } from './migration.js';
@@ -382,7 +382,7 @@ export default function App() {
   if (page === 'dossiers' && route.mode === 'edit' && openDossier) crumbs.push(['تعديل الملف']);
   if (page === 'dossiers' && route.mode === 'new') crumbs.push(['ملف جديد']);
 
-  return <div className="shell arabic-shell" dir="rtl">
+  return <div className="shell arabic-shell" dir="rtl" style={{ '--font': fontFamily(data.settings) }}>
     <aside className={`sidebar ${mobile ? 'open' : ''}`} dir="rtl" aria-label="القائمة الرئيسية">
       <div className="brand"><div className="brand-icon"><Scale size={26}/></div>
         <div><strong>AVOCIUM</strong><small>إدارة المكتب القانوني</small></div>

@@ -25,10 +25,25 @@ export const defaultSettings = {
   ].map(([id, ar, fr, group]) => ({ id, ar, fr, group, active: true })),
   documentCategories: documentTypes.map(id => ({ id, ar: id, fr: ({ 'مرفق': 'Pièce jointe', 'شكاية': 'Plainte', 'حكم': 'Jugement', 'عقد': 'Contrat', 'وثيقة إثبات': 'Pièce justificative', 'مراسلة': 'Correspondance' })[id] || id, active: true })),
   requiredFields: ['client', 'type', 'statut'],
+  appearance: { font: 'tajawal' },
 };
 
+/**
+ * Polices arabes proposées (auto-hébergées, licence OFL, chargées dans main.jsx).
+ * Le navigateur ne télécharge que la police effectivement utilisée.
+ */
+export const fontOptions = [
+  { id: 'tajawal', name: 'Tajawal', family: "'Tajawal'", hint: 'هندسية وهادئة، مريحة في القوائم الطويلة' },
+  { id: 'readex', name: 'Readex Pro', family: "'Readex Pro Variable'", hint: 'عصرية وواسعة، أرقام واضحة' },
+  { id: 'cairo', name: 'Cairo', family: "'Cairo Variable'", hint: 'متوازنة ومألوفة في الواجهات العربية' },
+  { id: 'almarai', name: 'Almarai', family: "'Almarai'", hint: 'بسيطة ومستديرة، قراءة سريعة' },
+  { id: 'plex', name: 'IBM Plex Sans Arabic', family: "'IBM Plex Sans Arabic'", hint: 'رسمية ومهنية' },
+  { id: 'kufi', name: 'Noto Kufi Arabic', family: "'Noto Kufi Arabic Variable'", hint: 'كوفية واضحة، حضور قوي للعناوين' },
+];
+export const fontFamily = settings => (fontOptions.find(font => font.id === settings?.appearance?.font) || fontOptions[0]).family + ", 'Segoe UI', Tahoma, sans-serif";
+
 /** Complète un paramétrage enregistré avec les valeurs par défaut (nouvelles clés après mise à jour). */
-export const withDefaults = saved => ({ ...defaultSettings, ...(saved || {}) });
+export const withDefaults = saved => ({ ...defaultSettings, ...(saved || {}), appearance: { ...defaultSettings.appearance, ...(saved?.appearance || {}) } });
 
 const find = (list, id) => list.find(item => item.id === id);
 export const typeLabel = (settings, id) => find(settings.caseTypes, id)?.ar || id || '—';

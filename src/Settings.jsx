@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, Building2, Check, Database, Download, FileText, FolderCog, Landmark, Plus, RotateCcw, Trash2 } from 'lucide-react';
-import { caseFieldOptions, newSettingId, statusGroups } from './settings.js';
+import { ArrowDown, ArrowUp, Building2, Check, Database, Download, FileText, FolderCog, Landmark, Plus, RotateCcw, Trash2, Type } from 'lucide-react';
+import { caseFieldOptions, fontOptions, newSettingId, statusGroups } from './settings.js';
 import { courtTypes } from './office.js';
 import { languages } from './templates.js';
 
@@ -8,6 +8,7 @@ const groups = [
   ['dossiers', 'الملفات', 'Dossiers', FolderCog, 'أنواع الملفات، الحالات والحقول الإلزامية'],
   ['juridictions', 'المحاكم', 'Juridictions', Landmark, 'سجل المحاكم المقترحة عند إدخال الملفات'],
   ['documents', 'الوثائق والنماذج', 'Documents et modèles', FileText, 'فئات الوثائق ونماذج المستندات'],
+  ['apparence', 'المظهر', 'Apparence', Type, 'خط الواجهة المستعمل في جميع الشاشات'],
   ['cabinet', 'المكتب والبيانات', 'Cabinet et données', Building2, 'العملة، التخزين، التصدير والاستعادة'],
 ];
 
@@ -114,6 +115,19 @@ export default function Settings({ data, settings, onSettings, onCourts, onTempl
           </table></div>
         </section>
       </>}
+
+      {group === 'apparence' && <section className="settings-card" aria-labelledby="font-title">
+        <header><div><h3 id="font-title">خط الواجهة</h3><p>يُطبَّق فورا على القوائم والنماذج والفيش. كل الخطوط المقترحة مصممة للعربية وتُحمَّل من التطبيق نفسه.</p></div></header>
+        <div className="font-choices" role="radiogroup" aria-label="خط الواجهة">
+          {fontOptions.map(font => { const selected = (settings.appearance?.font || fontOptions[0].id) === font.id; return <label key={font.id} className="font-choice" data-selected={selected} style={{ '--font': `${font.family}, sans-serif` }}>
+            <input type="radio" name="font" value={font.id} checked={selected} onChange={() => onSettings({ ...settings, appearance: { ...settings.appearance, font: font.id } })}/>
+            <span className="font-choice-head"><b lang="en" dir="ltr">{font.name}</b>{selected && <span className="chip"><Check size={13}/> مستعمل</span>}</span>
+            <span className="font-sample-title">نزاع تجاري – تحصيل مستحقات</span>
+            <span className="font-sample">شركة الأطلس · المحكمة التجارية بالدار البيضاء · الجلسة المقبلة <bdi dir="ltr">24/11/2026</bdi> · رقم الملف <bdi dir="ltr">2026/8201/1542</bdi></span>
+            <small>{font.hint}</small>
+          </label>; })}
+        </div>
+      </section>}
 
       {group === 'cabinet' && <>
         <section className="settings-card">

@@ -4,7 +4,7 @@
  * mise en page arabe (menu à droite, RTL). Les anciennes classes (.primary, .outline…) sont alignées sur ces jetons.
  */
 :root {
-  --font: 'IBM Plex Sans Arabic', 'Segoe UI', Tahoma, system-ui, sans-serif;
+  --font: 'Tajawal', 'Segoe UI', Tahoma, system-ui, sans-serif;   /* remplacée par le choix fait dans الإعدادات › المظهر */
   --c-canvas: #f4f5f7;
   --c-surface: #ffffff;
   --c-surface-2: #f8f9fb;
@@ -30,7 +30,7 @@
   --sidebar-w: 264px;
   --control-h: 42px;
   font-family: var(--font);
-  font-size: 15px;
+  font-size: 16px;
   line-height: 1.7;          /* les signes arabes au-dessus et au-dessous de la ligne ne sont pas rognés */
   color: var(--c-text);
   background: var(--c-canvas);
@@ -378,3 +378,16 @@ body { background: var(--c-canvas); }
 .dd-ourref bdi { font-variant-numeric: tabular-nums; }
 .keyfact .dd-link { margin-top: 4px; font-weight: 600; justify-self: start; }
 .arabic-shell .dd-link { color: var(--c-primary); }
+
+/* ---------- Paramètres › Apparence : choix de la police ---------- */
+.font-choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: var(--s-3); padding: var(--s-5); }
+.font-choice { position: relative; display: grid; gap: var(--s-1); padding: var(--s-4) var(--s-5); border: 1px solid var(--c-line); border-radius: var(--r-lg); background: var(--c-surface); cursor: pointer; transition: border-color .15s, box-shadow .15s; }
+.font-choice:hover { border-color: var(--c-line-strong); }
+.font-choice[data-selected=true] { border-color: var(--c-primary); box-shadow: 0 0 0 1px var(--c-primary); background: var(--c-primary-soft); }
+.font-choice input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.font-choice:has(input:focus-visible) { outline: 3px solid var(--c-focus); outline-offset: 2px; }
+.font-choice-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); }
+.font-choice-head b { font-size: 13px; color: var(--c-muted); font-weight: 600; }
+.font-sample-title { font-size: 20px; font-weight: 700; color: var(--c-ink); line-height: 1.6; }
+.font-sample { font-size: 15px; color: var(--c-text); line-height: 1.8; }
+.font-choice small { color: var(--c-muted); font-size: 13px; }
