@@ -247,6 +247,8 @@ model Dossier {
   updatedAt   DateTime      @updatedAt
   importLotId String?       @db.Uuid
   sourceKey   String?
+  /// Compléments de la fiche (liste blanche validée par l'API) : situation, avocat désigné, honoraires, références annexes.
+  complements Json          @default("{}")
 
   cabinet      Cabinet         @relation(fields: [cabinetId], references: [id])
   parent       Dossier?        @relation("DossierLie", fields: [parentId, cabinetId], references: [id, cabinetId])

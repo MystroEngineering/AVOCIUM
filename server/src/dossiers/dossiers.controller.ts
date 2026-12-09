@@ -18,15 +18,29 @@ const nouvellePartie = z.object({
 });
 const partieDossier = z.object({ partieId: uuid.optional(), nouvelle: nouvellePartie.optional(), role: z.nativeEnum(RolePartie), qualite: z.nativeEnum(Qualite).optional() })
   .refine(value => Boolean(value.partieId) !== Boolean(value.nouvelle), 'partieId ou nouvelle (exclusifs)');
+/**
+ * Compléments de la fiche saisis à l'écran sans entité dédiée (liste blanche, valeurs courtes) :
+ * situation du dossier, avocat désigné, honoraires convenus, références annexes.
+ */
+const court = (max: number) => z.string().trim().max(max).nullable().optional();
+export const complementsSchema = z.object({
+  situation: court(40), responsable: court(120), honoraires: z.number().nonnegative().max(1e9).nullable().optional(),
+  courAppel: court(200), referenceAdverse: court(60), referenceArchive: court(60), qualiteAdverse: court(40),
+}).strict();
+const procedureSaisie = z.object({ juridiction: court(200), referenceJudiciaire: court(60), chambre: court(120), juge: court(120) }).strict();
 const creation = z.object({
   reference: z.string().trim().min(1).max(40).optional(), objet: texte(300), description: z.string().max(5000).optional(), type: z.string().max(40).optional(),
-  ouvertLe: dateIso, niveau: z.nativeEnum(Niveau).default('PREMIERE_INSTANCE'), parties: z.array(partieDossier).min(1).max(30),
-  avocatAppartenanceId: uuid.optional(),
+  ouvertLe: dateIso, niveau: z.nativeEnum(Niveau).default('PREMIERE_INSTANCE'), etape: z.string().max(60).optional(), statut: z.nativeEnum(DossierStatut).optional(),
+  parties: z.array(partieDossier).min(1).max(30), avocatAppartenanceId: uuid.optional(),
+  procedure: procedureSaisie.optional(), complements: complementsSchema.optional(),
 });
 const modification = z.object({
   version: z.number().int().positive(), objet: texte(300).optional(), description: z.string().max(5000).nullable().optional(), type: z.string().max(40).nullable().optional(),
   statut: z.nativeEnum(DossierStatut).optional(), niveau: z.nativeEnum(Niveau).optional(), etape: z.string().max(60).nullable().optional(),
+  complements: complementsSchema.optional(),
 });
+const modificationProcedure = procedureSaisie.extend({ version: z.number().int().positive() });
+const ajoutPartie = partieDossier;
 const listeDossiers = paginationSchema(['updatedAt', 'reference', 'ouvertLe'] as const).extend({ q: z.string().trim().max(100).optional(), statut: z.nativeEnum(DossierStatut).optional() });
 const affectation = z.object({ appartenanceId: uuid, fonction: z.enum(['RESPONSABLE', 'COLLABORATEUR', 'SECRETAIRE']).default('COLLABORATEUR') });
 const listeParties = paginationSchema(['nom', 'createdAt'] as const).extend({ q: z.string().trim().max(100).optional() });
@@ -35,7 +49,31 @@ const modificationPartie = z.object({ version: z.number().int().positive(), nom:
 export const dossierDto = (row: Prisma.DossierGetPayload<{}>) => ({
   id: row.id, reference: row.reference, objet: row.objet, description: row.description, type: row.type, statut: row.statut, niveau: row.niveau,
   etape: row.etape, ouvertLe: fromDate(row.ouvertLe), parentId: row.parentId, version: row.version, updatedAt: row.updatedAt,
+  complements: (row.complements ?? {}) as Record<string, unknown>,
 });
+
+const procedureDto = (item: Prisma.ProcedureGetPayload<{}>) => ({
+  id: item.id, parentId: item.parentId, niveau: item.niveau, juridiction: item.juridiction, referenceJudiciaire: item.referenceJudiciaire, chambre: item.chambre, juge: item.juge, version: item.version,
+});
+
+/**
+ * Résumé affiché dans les listes (§7 : colonnes limitées, sans N+1) : clients et adversaires actifs, juridiction et
+ * référence de la première procédure, prochaine audience programmée. Prisma charge chaque relation en une requête groupée.
+ */
+const resumeInclude = (today: Date) => ({
+  parties: { where: { fin: null, role: { in: ['CLIENT', 'ADVERSAIRE'] as RolePartie[] } }, select: { role: true, partie: { select: { nom: true } } } },
+  procedures: { orderBy: { createdAt: 'asc' as const }, take: 1, select: { juridiction: true, referenceJudiciaire: true } },
+  audiences: { where: { statut: 'PROGRAMMEE' as const, date: { gte: today } }, orderBy: [{ date: 'asc' as const }, { heure: 'asc' as const }], take: 1, select: { date: true, heure: true } },
+});
+type DossierResume = Prisma.DossierGetPayload<{ include: ReturnType<typeof resumeInclude> }>;
+const resumeDto = (row: DossierResume) => ({
+  ...dossierDto(row),
+  clients: row.parties.filter(item => item.role === 'CLIENT').map(item => item.partie.nom),
+  adversaires: row.parties.filter(item => item.role === 'ADVERSAIRE').map(item => item.partie.nom),
+  juridiction: row.procedures[0]?.juridiction ?? null, referenceJudiciaire: row.procedures[0]?.referenceJudiciaire ?? null,
+  prochaineAudience: row.audiences[0] ? { date: fromDate(row.audiences[0].date), heure: row.audiences[0].heure } : null,
+});
+const aujourdhui = () => toDate(new Date().toISOString().slice(0, 10));
 
 @Controller()
 export class DossiersController {
@@ -52,10 +90,12 @@ export class DossiersController {
   async lister(@Acteur() actor: Actor, @Query(new Zod(listeDossiers)) params: z.infer<typeof listeDossiers>) {
     const where = { AND: [await this.access.dossierWhere(actor, 'dossier.lire'), this.filtres(params)] };
     const [rows, total] = await this.prisma.$transaction([
-      this.prisma.dossier.findMany({ where, ...pageArgs(params) }),
+      this.prisma.dossier.findMany({ where, ...pageArgs(params), include: resumeInclude(aujourdhui()) }),
       this.prisma.dossier.count({ where }),
     ]);
-    return page(rows.map(dossierDto), total, params);
+    // Portail client : pas de noms de parties ni de compléments internes (mêmes règles que la fiche).
+    const visible = actor.role === 'CLIENT' ? (row: DossierResume) => ({ ...resumeDto(row), clients: [], adversaires: [], complements: {} }) : resumeDto;
+    return page(rows.map(visible), total, params);
   }
 
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
@@ -79,9 +119,10 @@ export class DossiersController {
     ]);
     return {
       ...dossierDto(dossier),
-      parties: parties.map(item => ({ id: item.id, partieId: item.partieId, nom: item.partie.nom, type: item.partie.type, role: item.role, qualite: item.qualite })),
+      ...(actor.role === 'CLIENT' ? { complements: {} } : {}),
+      parties: parties.map(item => ({ id: item.id, partieId: item.partieId, nom: item.partie.nom, type: item.partie.type, role: item.role, qualite: item.qualite, identifiant: item.partie.identifiant, telephone: item.partie.telephone, email: item.partie.email })),
       affectations: affectations.map(item => ({ id: item.id, appartenanceId: item.appartenanceId, nom: item.appartenance.utilisateur.nom, role: item.appartenance.role, fonction: item.fonction })),
-      procedures: procedures.map(item => ({ id: item.id, parentId: item.parentId, niveau: item.niveau, juridiction: item.juridiction, referenceJudiciaire: item.referenceJudiciaire, version: item.version })),
+      procedures: procedures.map(procedureDto),
     };
   }
 
@@ -98,7 +139,11 @@ export class DossiersController {
         if (!avocat) throw invalid('Avocat inconnu dans ce cabinet.');
       }
       const reference = body.reference ?? (await this.prochaineReference(tx, actor.cabinetId, body.ouvertLe));
-      const created = await tx.dossier.create({ data: { cabinetId: actor.cabinetId, reference, objet: body.objet, description: body.description, type: body.type, niveau: body.niveau, ouvertLe: toDate(body.ouvertLe), statut: 'EN_COURS' } });
+      const created = await tx.dossier.create({ data: { cabinetId: actor.cabinetId, reference, objet: body.objet, description: body.description, type: body.type, niveau: body.niveau, etape: body.etape, ouvertLe: toDate(body.ouvertLe), statut: body.statut ?? 'EN_COURS', complements: body.complements ?? {} } });
+      // Procédure principale : juridiction et référence judiciaire saisies avec le dossier.
+      if (body.procedure && Object.values(body.procedure).some(Boolean)) {
+        await tx.procedure.create({ data: { cabinetId: actor.cabinetId, dossierId: created.id, niveau: body.niveau, ...body.procedure } });
+      }
       for (const item of body.parties) {
         let partieId = item.partieId;
         if (partieId) {
@@ -131,8 +176,13 @@ export class DossiersController {
   @Patch('dossiers/:id')
   async modifier(@Acteur() actor: Actor, @Param('id', new Zod(uuid)) id: string, @Body(new Zod(modification)) body: z.infer<typeof modification>) {
     await this.access.dossier(actor, 'dossier.modifier', id);
-    const { version, ...changes } = body;
-    const updated = await this.prisma.dossier.updateMany({ where: { id, cabinetId: actor.cabinetId, version }, data: { ...changes, version: { increment: 1 } } });
+    const { version, complements, ...changes } = body;
+    const updated = await this.prisma.$transaction(async tx => {
+      // Compléments fusionnés avec l'existant : une clé absente n'est pas effacée, null l'efface.
+      const before = complements ? await tx.dossier.findUnique({ where: { id }, select: { complements: true } }) : null;
+      const merged = complements ? Object.fromEntries(Object.entries({ ...(before?.complements as object ?? {}), ...complements }).filter(([, value]) => value !== null && value !== '')) : undefined;
+      return tx.dossier.updateMany({ where: { id, cabinetId: actor.cabinetId, version }, data: { ...changes, ...(merged ? { complements: merged } : {}), version: { increment: 1 } } });
+    });
     const current = await this.prisma.dossier.findUniqueOrThrow({ where: { id } });
     if (!updated.count) throw conflict('CONFLIT_VERSION', 'Le dossier a été modifié entre-temps. Rechargez les données avant de réessayer.', { actuel: dossierDto(current) });
     await this.audit.log(actor, { action: 'dossier.modifier', objetType: 'Dossier', objetId: id, details: { champs: Object.keys(changes) } });
@@ -159,6 +209,63 @@ export class DossiersController {
     const updated = await this.prisma.affectation.updateMany({ where: { id: affectationId, dossierId: id, fin: null }, data: { fin: new Date() } });
     if (!updated.count) throw notFound('Affectation');
     await this.audit.log(actor, { action: 'dossier.desaffecter', objetType: 'Dossier', objetId: id, details: { affectationId } });
+  }
+
+  /** Procédure (juridiction, référence judiciaire, chambre, juge) ajoutée à un dossier existant. */
+  @Post('dossiers/:id/procedures')
+  async creerProcedure(@Acteur() actor: Actor, @Param('id', new Zod(uuid)) id: string, @Body(new Zod(procedureSaisie)) body: z.infer<typeof procedureSaisie>) {
+    const dossier = await this.access.dossier(actor, 'dossier.modifier', id);
+    const row = await this.prisma.procedure.create({ data: { cabinetId: actor.cabinetId, dossierId: id, niveau: dossier.niveau, ...body } });
+    await this.audit.log(actor, { action: 'procedure.creer', objetType: 'Procedure', objetId: row.id, details: { dossierId: id } });
+    return procedureDto(row);
+  }
+
+  @Patch('procedures/:id')
+  async modifierProcedure(@Acteur() actor: Actor, @Param('id', new Zod(uuid)) id: string, @Body(new Zod(modificationProcedure)) body: z.infer<typeof modificationProcedure>) {
+    const procedure = await this.prisma.procedure.findFirst({ where: { id, cabinetId: actor.cabinetId } });
+    if (!procedure) throw notFound('Procédure');
+    await this.access.dossier(actor, 'dossier.modifier', procedure.dossierId);
+    const { version, ...changes } = body;
+    const updated = await this.prisma.procedure.updateMany({ where: { id, cabinetId: actor.cabinetId, version }, data: { ...changes, version: { increment: 1 } } });
+    const current = await this.prisma.procedure.findUniqueOrThrow({ where: { id } });
+    if (!updated.count) throw conflict('CONFLIT_VERSION', 'La procédure a été modifiée entre-temps.', { actuel: procedureDto(current) });
+    await this.audit.log(actor, { action: 'procedure.modifier', objetType: 'Procedure', objetId: id, details: { champs: Object.keys(changes) } });
+    return procedureDto(current);
+  }
+
+  /** Rattache une partie (existante ou nouvelle) à un dossier : ajout d'un adversaire en cours de modification. */
+  @Post('dossiers/:id/parties')
+  async rattacherPartie(@Acteur() actor: Actor, @Param('id', new Zod(uuid)) id: string, @Body(new Zod(ajoutPartie)) body: z.infer<typeof ajoutPartie>) {
+    await this.access.dossier(actor, 'dossier.modifier', id);
+    if (body.nouvelle) await this.access.exiger(actor, 'partie.ecrire');
+    const lien = await this.prisma.$transaction(async tx => {
+      let partieId = body.partieId;
+      if (partieId) {
+        if (!(await tx.partie.count({ where: { id: partieId, cabinetId: actor.cabinetId } }))) throw invalid('Partie inconnue dans ce cabinet.');
+      } else {
+        partieId = (await tx.partie.create({ data: { cabinetId: actor.cabinetId, ...body.nouvelle! } })).id;
+      }
+      const existing = await tx.partieDossier.findFirst({ where: { dossierId: id, partieId, role: body.role }, include: { partie: true } });
+      if (existing && !existing.fin) return existing;
+      const row = existing
+        ? await tx.partieDossier.update({ where: { id: existing.id }, data: { fin: null, qualite: body.qualite }, include: { partie: true } })
+        : await tx.partieDossier.create({ data: { cabinetId: actor.cabinetId, dossierId: id, partieId, role: body.role, qualite: body.qualite }, include: { partie: true } });
+      await this.audit.log(actor, { action: 'dossier.partie.rattacher', objetType: 'Dossier', objetId: id, details: { partieId, role: body.role } }, tx);
+      return row;
+    });
+    return { id: lien.id, partieId: lien.partieId, nom: lien.partie.nom, type: lien.partie.type, role: lien.role, qualite: lien.qualite };
+  }
+
+  /** Fin de rattachement : l'historique est conservé (date de fin), la partie elle-même n'est pas supprimée. */
+  @Delete('dossiers/:id/parties/:lienId')
+  @HttpCode(204)
+  async detacherPartie(@Acteur() actor: Actor, @Param('id', new Zod(uuid)) id: string, @Param('lienId', new Zod(uuid)) lienId: string) {
+    await this.access.dossier(actor, 'dossier.modifier', id);
+    const lien = await this.prisma.partieDossier.findFirst({ where: { id: lienId, dossierId: id, fin: null } });
+    if (!lien) throw notFound('Rattachement');
+    if (lien.role === 'CLIENT' && (await this.prisma.partieDossier.count({ where: { dossierId: id, role: 'CLIENT', fin: null } })) <= 1) throw invalid('Le dossier doit conserver au moins un client.');
+    await this.prisma.partieDossier.update({ where: { id: lienId }, data: { fin: new Date() } });
+    await this.audit.log(actor, { action: 'dossier.partie.detacher', objetType: 'Dossier', objetId: id, details: { partieId: lien.partieId, role: lien.role } });
   }
 
   @Get('parties')
