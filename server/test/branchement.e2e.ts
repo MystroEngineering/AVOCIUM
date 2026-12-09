@@ -86,6 +86,21 @@ describe('Branchement de l’interface — dossiers', () => {
     expect(refus.status).toBe(400);
   });
 
+  it('pièces du cabinet : liste paginée limitée aux dossiers accessibles ; mandants sans les adversaires', async () => {
+    const created = (await avocat.post('/dossiers', fiche())).body;
+    const pdf = Buffer.from('%PDF-1.4\n% pièce fictive\n%%EOF');
+    const depot = await avocat.upload(`/dossiers/${created.id}/documents`, { titre: 'Mise en demeure (fictive)', categorie: 'مراسلة' }, pdf, 'mise-en-demeure.pdf');
+    expect(depot.status).toBe(201);
+    const liste = await avocat.get(`/documents?dossierId=${created.id}`);
+    expect(liste.body.donnees).toEqual([expect.objectContaining({ dossierId: created.id, titre: 'Mise en demeure (fictive)', categorie: 'مراسلة', derniereVersion: expect.objectContaining({ statut: 'QUARANTAINE', nom: 'mise-en-demeure.pdf' }) })]);
+    expect((await autreAvocat.get(`/documents?dossierId=${created.id}`)).body.donnees).toEqual([]);
+    expect((await client.get('/documents')).status).toBe(403);
+
+    const mandants = (await avocat.get('/parties?role=CLIENT&taille=100')).body.donnees.map((row: any) => row.nom);
+    expect(mandants).toContain(cab.client.nom);
+    expect(mandants).not.toContain('Société adverse fictive');
+  });
+
   it('droits : un avocat non affecté ne modifie ni la procédure ni les parties ; le client ne voit ni parties ni compléments', async () => {
     const created = (await avocat.post('/dossiers', fiche())).body;
     const detail = (await avocat.get(`/dossiers/${created.id}`)).body;

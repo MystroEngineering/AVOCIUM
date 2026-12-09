@@ -43,7 +43,8 @@ const modificationProcedure = procedureSaisie.extend({ version: z.number().int()
 const ajoutPartie = partieDossier;
 const listeDossiers = paginationSchema(['updatedAt', 'reference', 'ouvertLe'] as const).extend({ q: z.string().trim().max(100).optional(), statut: z.nativeEnum(DossierStatut).optional() });
 const affectation = z.object({ appartenanceId: uuid, fonction: z.enum(['RESPONSABLE', 'COLLABORATEUR', 'SECRETAIRE']).default('COLLABORATEUR') });
-const listeParties = paginationSchema(['nom', 'createdAt'] as const).extend({ q: z.string().trim().max(100).optional() });
+/** role=CLIENT : les mandants (rattachés comme client, ou créés sans dossier depuis l'écran des clients). */
+const listeParties = paginationSchema(['nom', 'createdAt'] as const).extend({ q: z.string().trim().max(100).optional(), role: z.literal('CLIENT').optional() });
 const modificationPartie = z.object({ version: z.number().int().positive(), nom: texte(200).optional(), alias: z.array(texte(200)).max(10).optional(), identifiant: z.string().trim().max(50).nullable().optional(), telephone: z.string().trim().max(30).nullable().optional(), email: z.string().trim().email().nullable().optional() });
 
 export const dossierDto = (row: Prisma.DossierGetPayload<{}>) => ({
@@ -274,6 +275,7 @@ export class DossiersController {
     const where: Prisma.PartieWhereInput = {
       cabinetId: actor.cabinetId,
       ...(params.q ? { OR: [{ nom: { contains: params.q, mode: 'insensitive' } }, { alias: { has: params.q } }, { identifiant: params.q }] } : {}),
+      ...(params.role === 'CLIENT' ? { AND: [{ OR: [{ dossiers: { some: { role: 'CLIENT' } } }, { dossiers: { none: {} } }] }] } : {}),
     };
     const [rows, total] = await this.prisma.$transaction([this.prisma.partie.findMany({ where, ...pageArgs(params) }), this.prisma.partie.count({ where })]);
     return page(rows.map(row => ({ id: row.id, type: row.type, nom: row.nom, alias: row.alias, identifiant: row.identifiant, telephone: row.telephone, email: row.email, version: row.version })), total, params);
