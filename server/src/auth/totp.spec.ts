@@ -1,4 +1,4 @@
-import { base32Decode, base32Encode, totp, verifyTotp } from './totp';
+import { base32Decode, base32Encode, matchTotp, totp, totpStep, verifyTotp } from './totp';
 
 describe('TOTP (SEC-01)', () => {
   // Vecteur RFC 6238 (SHA-1) : secret ASCII « 12345678901234567890 », T = 59 s → 94287082 (6 derniers chiffres).
@@ -13,6 +13,13 @@ describe('TOTP (SEC-01)', () => {
     expect(verifyTotp(secret, totp(secret, now - 30_000), now)).toBe(true);
     expect(verifyTotp(secret, totp(secret, now - 90_000), now)).toBe(false);
     expect(verifyTotp(secret, 'abcdef', now)).toBe(false);
+  });
+  it('renvoie le pas reconnu, qui sert à refuser un rejeu', () => {
+    const now = 1_800_000_000_000;
+    expect(matchTotp(secret, totp(secret, now), now)).toBe(totpStep(now));
+    expect(matchTotp(secret, totp(secret, now - 30_000), now)).toBe(totpStep(now) - 1);
+    expect(matchTotp(secret, totp(secret, now + 30_000), now)).toBe(totpStep(now) + 1);
+    expect(matchTotp(secret, '000000', now)).toBeNull();
   });
   it('base32 aller-retour', () => {
     expect(base32Decode(base32Encode(Buffer.from('avocium'))).toString()).toBe('avocium');

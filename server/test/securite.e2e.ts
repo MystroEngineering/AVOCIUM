@@ -4,7 +4,7 @@
  */
 import request from 'supertest';
 import { logger } from '../src/common/logger';
-import { bootstrap, Cabinet, cabinetFictif, connecter, Ctx, ouvrirDossier, PASSWORD, Poste, poste } from './helpers';
+import { bootstrap, Cabinet, cabinetFictif, codeFrais, connecter, Ctx, ouvrirDossier, PASSWORD, Poste, poste, secretMfa } from './helpers';
 
 let ctx: Ctx;
 let A: Cabinet;
@@ -161,6 +161,31 @@ describe('SEC-01 — identité et sessions', () => {
     const blocked = await agent.get('/api/v1/dossiers');
     expect(blocked.status).toBe(401);
     expect(blocked.body.erreur.code).toBe('MFA_REQUISE');
+  });
+
+  it('anti-rejeu TOTP : un code accepté est refusé ensuite, même dans sa fenêtre et en envois simultanés', async () => {
+    const R = await cabinetFictif(ctx.prisma, 'Rejeu');
+    const email = R.membres.ASSOCIE.email;
+    await connecter(ctx.server, email); // enrôlement : le secret est connu du test
+    const ouvrir = async () => {
+      const agent = request.agent(ctx.server);
+      const login = await agent.post('/api/v1/auth/connexion').send({ email, motDePasse: PASSWORD });
+      expect(login.body.etatMfa).toBe('A_VERIFIER');
+      return (code: string) => agent.post('/api/v1/auth/mfa/verification').set('X-CSRF-Token', login.body.csrfToken).send({ code });
+    };
+    const code = await codeFrais(email, secretMfa(email)!);
+    const [premier, second] = [await ouvrir(), await ouvrir()];
+    expect((await premier(code)).status).toBe(200);
+    const rejeu = await second(code);
+    expect(rejeu.status).toBe(400);
+    expect(rejeu.body.erreur.message).toContain('déjà été utilisé');
+
+    const autre = await codeFrais(email, secretMfa(email)!);
+    const postes = await Promise.all([ouvrir(), ouvrir(), ouvrir()]);
+    const statuts = (await Promise.all(postes.map(envoyer => envoyer(autre)))).map(reponse => reponse.status).sort();
+    expect(statuts).toEqual([200, 400, 400]);
+    const user = await ctx.prisma.utilisateur.findUniqueOrThrow({ where: { email } });
+    expect(await ctx.prisma.evenementAudit.count({ where: { acteurId: user.id, action: 'auth.mfa.verification', resultat: 'REFUSE' } })).toBe(3);
   });
 
   it('code de secours : utilisable une seule fois, tracé', async () => {

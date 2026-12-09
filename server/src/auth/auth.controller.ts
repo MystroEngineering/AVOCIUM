@@ -12,7 +12,7 @@ import { Zod } from '../common/validation';
 import { EtapeMfa, Public } from './auth.guard';
 import { hashPassword, PASSWORD_MIN, verifyPassword } from './password';
 import { SessionService } from './session.service';
-import { newTotpSecret, otpauthUri, verifyTotp } from './totp';
+import { matchTotp, newTotpSecret, otpauthUri } from './totp';
 
 const MAX_ECHECS = 5;
 const BLOCAGE_MINUTES = 15;
@@ -102,9 +102,10 @@ export class AuthController {
   async activation(@Body(new Zod(z.object({ code: z.string().regex(/^\d{6}$/) }))) body: { code: string }, @Req() request: any, @Res({ passthrough: true }) response: Response) {
     const user = await this.prisma.utilisateur.findUniqueOrThrow({ where: { id: request.session.utilisateurId } });
     if (user.mfaActive || !user.mfaSecretEnc) throw conflict('MFA_ETAT', 'Commencez par l’enrôlement.');
-    if (!verifyTotp(decryptText(user.mfaSecretEnc, config().APP_ENCRYPTION_KEY), body.code)) throw invalid('Code incorrect.');
+    const step = matchTotp(decryptText(user.mfaSecretEnc, config().APP_ENCRYPTION_KEY), body.code);
+    if (step === null) throw invalid('Code incorrect.');
     const codes = Array.from({ length: 10 }, () => randomToken(9));
-    await this.prisma.utilisateur.update({ where: { id: user.id }, data: { mfaActive: true, recoveryHashes: codes.map(code => sha256(code)) } });
+    await this.prisma.utilisateur.update({ where: { id: user.id }, data: { mfaActive: true, mfaDernierPas: step, recoveryHashes: codes.map(code => sha256(code)) } });
     const { token, session } = await this.sessions.rotate(request.session.id, 'OK');
     this.sessions.setCookie(response, token);
     await this.audit.log({ utilisateurId: user.id, cabinetId: session.cabinetId ?? undefined }, { action: 'auth.mfa.activation', objetType: 'Utilisateur', objetId: user.id });
@@ -120,18 +121,28 @@ export class AuthController {
     if (!user.mfaActive || !user.mfaSecretEnc) throw conflict('MFA_ETAT', 'Vérification en deux étapes non activée.');
     const actor = { utilisateurId: user.id, cabinetId: request.session.cabinetId ?? undefined, ip: request.ip };
     let ok = false;
-    if (body.code) ok = verifyTotp(decryptText(user.mfaSecretEnc, config().APP_ENCRYPTION_KEY), body.code);
-    else if (body.codeSecours) {
+    let motif = 'code_incorrect';
+    if (body.code) {
+      const step = matchTotp(decryptText(user.mfaSecretEnc, config().APP_ENCRYPTION_KEY), body.code);
+      if (step !== null) {
+        // Anti-rejeu : le pas n'est consommé que s'il est postérieur au dernier pas accepté. La condition est
+        // évaluée par la base au moment de l'écriture : deux envois simultanés du même code ne passent pas tous les deux.
+        const claimed = await this.prisma.utilisateur.updateMany({ where: { id: user.id, OR: [{ mfaDernierPas: null }, { mfaDernierPas: { lt: step } }] }, data: { mfaDernierPas: step } });
+        ok = claimed.count === 1;
+        if (!ok) motif = 'code_deja_utilise';
+      }
+    } else if (body.codeSecours) {
       const hashed = sha256(body.codeSecours);
-      if (user.recoveryHashes.includes(hashed)) {
-        await this.prisma.utilisateur.update({ where: { id: user.id }, data: { recoveryHashes: user.recoveryHashes.filter(item => item !== hashed) } });
+      // Même principe : la suppression n'aboutit que si le code est encore présent au moment de l'écriture.
+      const claimed = await this.prisma.utilisateur.updateMany({ where: { id: user.id, recoveryHashes: { has: hashed } }, data: { recoveryHashes: user.recoveryHashes.filter(item => item !== hashed) } });
+      if (claimed.count === 1) {
         await this.audit.log(actor, { action: 'auth.mfa.code_secours', objetType: 'Utilisateur', objetId: user.id, details: { restants: user.recoveryHashes.length - 1 } });
         ok = true;
       }
     }
     if (!ok) {
-      await this.audit.log(actor, { action: 'auth.mfa.verification', objetType: 'Utilisateur', objetId: user.id, resultat: 'REFUSE' });
-      throw invalid('Code incorrect.');
+      await this.audit.log(actor, { action: 'auth.mfa.verification', objetType: 'Utilisateur', objetId: user.id, resultat: 'REFUSE', details: { motif } });
+      throw invalid(motif === 'code_deja_utilise' ? 'Ce code a déjà été utilisé. Attendez le code suivant.' : 'Code incorrect.');
     }
     const { token, session } = await this.sessions.rotate(request.session.id, 'OK');
     this.sessions.setCookie(response, token);

@@ -3,7 +3,7 @@ import type { Role } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { hashPassword } from '../src/auth/password';
-import { totp } from '../src/auth/totp';
+import { totp, totpStep } from '../src/auth/totp';
 import { createApp } from '../src/bootstrap';
 import { Faults } from '../src/common/faults';
 import { PrismaService } from '../src/common/prisma.service';
@@ -11,6 +11,27 @@ import { DocumentsService } from '../src/documents/documents.service';
 
 export const PASSWORD = 'Mot-de-passe-fictif-2026!';
 const secrets = new Map<string, string>();
+const lastSteps = new Map<string, number>();
+
+/**
+ * Code TOTP pour une nouvelle connexion du même compte. Le serveur refuse un code déjà accepté (anti-rejeu) :
+ * on prend le premier pas admis (courant ± 1) qui n'a pas encore servi, et on attend le suivant au besoin.
+ */
+export const secretMfa = (email: string) => secrets.get(email);
+
+export async function codeFrais(email: string, secret: string) {
+  for (;;) {
+    const now = Date.now();
+    const current = totpStep(now);
+    const last = lastSteps.get(email) ?? -Infinity;
+    const drift = [-1, 0, 1].find(value => current + value > last);
+    if (drift !== undefined) {
+      lastSteps.set(email, current + drift);
+      return totp(secret, now + drift * 30_000);
+    }
+    await new Promise(resolve => setTimeout(resolve, 1000));
+  }
+}
 
 export async function bootstrap() {
   const app = await createApp();
@@ -54,10 +75,10 @@ export async function connecter(server: any, email: string, password = PASSWORD)
   if (login.body.etatMfa === 'A_ENROLER') {
     const enrol = await agent.post('/api/v1/auth/mfa/enrolement').set('X-CSRF-Token', csrf);
     secrets.set(email, enrol.body.secret);
-    const activation = await agent.post('/api/v1/auth/mfa/activation').set('X-CSRF-Token', csrf).send({ code: totp(enrol.body.secret) });
+    const activation = await agent.post('/api/v1/auth/mfa/activation').set('X-CSRF-Token', csrf).send({ code: await codeFrais(email, enrol.body.secret) });
     csrf = activation.body.csrfToken;
   } else if (login.body.etatMfa === 'A_VERIFIER') {
-    const verification = await agent.post('/api/v1/auth/mfa/verification').set('X-CSRF-Token', csrf).send({ code: totp(secrets.get(email)!) });
+    const verification = await agent.post('/api/v1/auth/mfa/verification').set('X-CSRF-Token', csrf).send({ code: await codeFrais(email, secrets.get(email)!) });
     csrf = verification.body.csrfToken;
   }
   return poste(agent, csrf);

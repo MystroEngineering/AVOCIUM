@@ -155,6 +155,8 @@ model Utilisateur {
   mfaSecretEnc   String?
   mfaActive      Boolean   @default(false)
   recoveryHashes String[]  @default([])
+  /// Dernier pas TOTP (30 s) accepté : un code de ce pas ou d'un pas antérieur est refusé (anti-rejeu).
+  mfaDernierPas  Int?
   echecsConnexion Int      @default(0)
   bloqueJusqua   DateTime?
   createdAt      DateTime  @default(now())

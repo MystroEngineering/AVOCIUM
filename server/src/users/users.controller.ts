@@ -74,7 +74,7 @@ export class UsersController {
     const target = await this.prisma.appartenance.findFirst({ where: { id: appartenanceId, cabinetId: actor.cabinetId } });
     if (!target) throw notFound('Membre');
     if (target.utilisateurId === actor.utilisateurId) throw forbidden('La réinitialisation doit être faite par une autre personne habilitée.');
-    await this.prisma.utilisateur.update({ where: { id: target.utilisateurId }, data: { mfaActive: false, mfaSecretEnc: null, recoveryHashes: [] } });
+    await this.prisma.utilisateur.update({ where: { id: target.utilisateurId }, data: { mfaActive: false, mfaSecretEnc: null, mfaDernierPas: null, recoveryHashes: [] } });
     await this.sessions.revokeForUser(target.utilisateurId);
     await this.audit.log(actor, { action: 'utilisateur.mfa.reinitialisation', objetType: 'Utilisateur', objetId: target.utilisateurId, details: { motif: body.motif } });
     return { utilisateurId: target.utilisateurId, mfaActive: false };
