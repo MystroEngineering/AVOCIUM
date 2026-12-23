@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { CalendarDays, Check, Copy, Gavel, GitBranch, History, Plus, RefreshCw, Send, ShieldCheck, Undo2, X } from 'lucide-react';
+import { CalendarDays, Check, ClipboardPaste, Copy, ExternalLink, FileSearch, Gavel, GitBranch, History, Plus, RefreshCw, Send, ShieldCheck, Undo2, X } from 'lucide-react';
 import { api } from './api.js';
 import { formatDay, formatMoment } from './caseModel.js';
 import {
-  age, explication, fraicheurs, motifs, niveaux, nomDe, origine, sources, statutsAudience, statutsEcheance, typesFait, voie, voies,
+  age, explication, fraicheurs, motifs, niveaux, nomDe, origine, originesSynchro, resultatsSynchro, sources, statutsAudience, statutsEcheance, typesFait, voie, voies,
 } from './judiciaireLabels.js';
 import './judiciaire.css';
 
@@ -151,6 +151,84 @@ export function Divergences({ rows, notify, onDone, labelFor }) {
   </li>)}</ul>;
 }
 
+const PORTAIL_MAHAKIM = 'https://www.mahakim.ma/';
+
+/**
+ * Import du résultat de suivi copié depuis mahakim.ma (JUD-03). L'avocat consulte lui-même le portail ; le texte collé
+ * est analysé sur le serveur du cabinet (aperçu sans écriture), puis importé après confirmation. Rien n'est envoyé ailleurs.
+ */
+function ImportMahakim({ procedure, portail, act, onClose }) {
+  const [texte, setTexte] = useState('');
+  const [apercu, setApercu] = useState(null);
+  const [confirme, setConfirme] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [erreur, setErreur] = useState('');
+  const pret = Boolean(procedure.referenceJudiciaire && procedure.juridiction);
+
+  const analyser = async () => {
+    setBusy(true);
+    setErreur('');
+    setConfirme(false);
+    try { setApercu(await api.post(`/procedures/${procedure.id}/suivi/import/apercu`, { texte })); }
+    catch (failure) { setApercu(null); setErreur(failure.message); }
+    finally { setBusy(false); }
+  };
+  const importer = async () => {
+    setBusy(true);
+    const result = await act(() => api.post(`/procedures/${procedure.id}/suivi/import`, { texte, confirme: true }), ({ journal }) =>
+      `اكتمل الاستيراد — عناصر جديدة: ${journal.nouveaux} · فروق للمراجعة: ${journal.divergences}${journal.inchanges ? ` · دون تغيير: ${journal.inchanges}` : ''}.`);
+    setBusy(false);
+    if (result) onClose();
+  };
+
+  return <section className="jd-form jd-import" aria-label="استيراد من mahakim.ma">
+    <h3>استيراد من mahakim.ma</h3>
+    <ol className="jd-steps">
+      <li>افتح <a href={portail} target="_blank" rel="noopener noreferrer">mahakim.ma</a> ثم «تتبع الملفات»، وابحث عن الملف <bdi dir="ltr">{procedure.referenceJudiciaire || '—'}</bdi> لدى {procedure.juridiction || '—'}.</li>
+      <li>حدد كل نص النتيجة (Ctrl+A) وانسخه (Ctrl+C).</li>
+      <li>ألصقه هنا ثم اضغط «تحليل النص»، وراجع ما تم التعرف عليه قبل الاستيراد.</li>
+    </ol>
+    <p className="jd-muted">يُحلَّل النص داخل خادم المكتب ولا يُرسل إلى أي جهة خارجية، ولا يُحفظ بعد الاستيراد.</p>
+    {!pret ? <p className="jd-warning">أدخل رقم الملف الكامل والمحكمة لهذه الدرجة قبل الاستيراد.</p> : <>
+      <label className="jd-paste"><span>نص نتيجة التتبع</span>
+        <textarea dir="rtl" rows={8} value={texte} placeholder="ألصق هنا نص نتيجة تتبع الملف…"
+          onChange={event => { setTexte(event.target.value); setApercu(null); setConfirme(false); }}/>
+      </label>
+      <div className="jd-form-actions">
+        <button type="button" className="outline" disabled={busy} onClick={onClose}>إلغاء</button>
+        <button type="button" className="primary" disabled={busy || !texte.trim()} onClick={analyser}><FileSearch size={16}/> تحليل النص</button>
+      </div>
+      {erreur && <p className="jd-warning" role="alert">{erreur}</p>}
+      {apercu && <div className="jd-preview" aria-live="polite">
+        <p className="jd-preview-head">
+          {apercu.correspondance === true && <span className="jd-ok"><Check size={15}/> رقم الملف مطابق: <bdi dir="ltr">{procedure.referenceJudiciaire}</bdi></span>}
+          {apercu.correspondance === null && <span className="jd-muted">لم يُعثر على رقم الملف في النص؛ تأكد بنفسك أنه نتيجة هذا الملف.</span>}
+          {apercu.tribunal && <span className="jd-muted">{apercu.tribunal}</span>}
+        </p>
+        {apercu.avertissements.map(item => <p key={item} className="jd-warning">{item}</p>)}
+        {apercu.elements.length ? <div className="jd-preview-wrap"><table className="jd-preview-table">
+          <thead><tr><th scope="col">التاريخ</th><th scope="col">النوع</th><th scope="col">البيان</th></tr></thead>
+          <tbody>{apercu.elements.map(item => <tr key={item.cle}>
+            <td><bdi>{formatDay(item.date)}</bdi></td>
+            <td><Badge tone={item.type}>{nomDe(typesFait, item.type)}</Badge></td>
+            <td dir="auto">{item.type === 'AUDIENCE' ? (item.heure ? <>على الساعة <bdi dir="ltr">{item.heure}</bdi></> : <span className="jd-muted">—</span>) : item.libelle}</td>
+          </tr>)}</tbody>
+        </table></div>
+          : <p className="jd-warning">لم يُتعرف على أي تاريخ أو إجراء في النص. تحقق من أنك نسخت نتيجة التتبع كاملة.</p>}
+        {apercu.lignesIgnorees > 0 && <p className="jd-muted">أسطر دون تاريخ لم تُعتمد (عناوين وبيانات الملف): {apercu.lignesIgnorees}</p>}
+        {apercu.elements.length > 0 && apercu.correspondance !== false && <>
+          <label className="check-line jd-confirm"><input type="checkbox" checked={confirme} onChange={event => setConfirme(event.target.checked)}/>
+            تحققت من أن هذه النتيجة تطابق رقم الملف والمحكمة والمرحلة المعروضة.</label>
+          <p className="jd-muted">الجلسات المقبلة غير المسجلة والتغييرات على ما سبق استيراده تُعرض في «الفروق» للمصادقة، ولا يُعدَّل أي شيء تلقائيا.</p>
+          <div className="jd-form-actions">
+            <button type="button" className="primary" disabled={!confirme || busy} onClick={importer}><Check size={16}/> استيراد العناصر ({apercu.elements.length})</button>
+          </div>
+        </>}
+      </div>}
+    </>}
+  </section>;
+}
+
 /** Onglet « المساطر والآجال » de la fiche dossier. */
 export default function Judiciaire({ dossier, data, today, notify, onChanged }) {
   const [state, setState] = useState({ loading: true });
@@ -197,27 +275,53 @@ export default function Judiciaire({ dossier, data, today, notify, onChanged }) 
 
   const suiviBloc = row => {
     const source = state.source;
-    const detail = state.suivis[row.id]?.suivi;
-    if (!source?.active) return <p className="jd-muted">المتابعة الآلية عبر بوابة المحاكم غير مفعلة في هذا المكتب؛ الإدخال اليدوي متاح دائما.</p>;
-    return <div className="jd-sync">
-      {source.donneesFictives && <Badge tone="fictif">محاكاة — بيانات وهمية</Badge>}
-      {detail ? <>
-        <span>المتابعة الآلية: {detail.actif ? 'مفعلة' : 'موقوفة'}</span>
-        <Badge tone={detail.fraicheur}>{fraicheurs[detail.fraicheur]}</Badge>
-        <span className="jd-muted">آخر مزامنة ناجحة: {detail.dernierSucces ? `${formatMoment(detail.dernierSucces)} (${age(detail.ageMinutes)})` : '—'}</span>
-        {detail.derniereErreur && <span className="jd-muted">آخر خطأ: {detail.echecsConsecutifs} محاولة فاشلة — المحاولة التالية {formatMoment(detail.prochainEssai)}</span>}
-        <div className="jd-row-actions">
-          {detail.actif && <button className="outline" onClick={() => act(() => api.post(`/procedures/${row.id}/suivi/synchronisation`, {}), result => ({
-            NOUVEAUTES: `تمت المزامنة: ${result.journal.nouveaux} عنصر جديد، ${result.journal.divergences} فرق للمراجعة.`,
-            INCHANGE: 'تمت المزامنة: لا جديد في المصدر.',
-            ECHEC: 'تعذر الوصول إلى المصدر. البيانات المسجلة محفوظة ويمكن متابعة الإدخال اليدوي.',
-          })[result.journal.resultat])}><RefreshCw size={15}/> مزامنة الآن</button>}
-          {detail.actif ? <button className="outline" onClick={() => act(() => api.del(`/procedures/${row.id}/suivi`), 'أوقفت المتابعة الآلية لهذه الدرجة.')}>إيقاف المتابعة</button>
-            : <button className="outline" onClick={() => act(() => api.post(`/procedures/${row.id}/suivi`, {}), 'أعيد تفعيل المتابعة.')}>إعادة التفعيل</button>}
-        </div>
-      </> : row.referenceJudiciaire && row.juridiction
-        ? <button className="outline" onClick={() => act(() => api.post(`/procedures/${row.id}/suivi`, {}), 'فُعّلت المتابعة الآلية لهذه الدرجة.')}><RefreshCw size={15}/> تفعيل المتابعة الآلية</button>
-        : <span className="jd-muted">أدخل رقم الملف والمحكمة لتفعيل المتابعة الآلية.</span>}
+    const entry = state.suivis[row.id];
+    const detail = entry?.suivi;
+    const journal = entry?.journal || [];
+    const automatique = Boolean(source?.active);
+    const pret = Boolean(row.referenceJudiciaire && row.juridiction);
+    const importOuvert = open === `import-${row.id}`;
+    const portail = source?.portail || PORTAIL_MAHAKIM;
+    const copier = async () => {
+      try { await navigator.clipboard.writeText(row.referenceJudiciaire); notify('نُسخ رقم الملف. ألصقه في خانة البحث على mahakim.ma.'); }
+      catch { notify('تعذر النسخ التلقائي؛ انسخ الرقم يدويا.'); }
+    };
+    const etat = !automatique ? 'الاتصال الآلي ببوابة محاكم في انتظار الترخيص. يبقى الاستيراد اليدوي متاحا.'
+      : detail?.actif ? `يُحيَّن هذا الملف تلقائيا من محاكم في الساعات: ${(source.creneaux || []).join('، ')} (بتوقيت المغرب). يتوصل المحامي المسؤول بإشعار عند كل جديد.`
+      : 'التحيين التلقائي غير مفعل لهذه الدرجة.';
+    return <div className="jd-mahakim">
+      <div className="jd-mahakim-head">
+        <strong>تتبع محاكم mahakim.ma</strong>
+        {source?.donneesFictives && <Badge tone="fictif">محاكاة — بيانات وهمية</Badge>}
+        {detail && <Badge tone={detail.fraicheur}>{fraicheurs[detail.fraicheur]}</Badge>}
+      </div>
+      <p className="jd-muted">{etat}</p>
+      {detail && <p className="jd-muted">آخر تحقق ناجح: {detail.dernierSucces ? `${formatMoment(detail.dernierSucces)} (${age(detail.ageMinutes)})` : 'لم يتم التحقق بعد'}
+        {automatique && detail.dernierEssai && <> · آخر محاولة: {formatMoment(detail.dernierEssai)}</>}</p>}
+      {automatique && detail?.derniereErreur && <p className="jd-muted">محاولات فاشلة متتالية: {detail.echecsConsecutifs} — المحاولة التالية {formatMoment(detail.prochainEssai)}. البيانات المسجلة محفوظة، ويمكن الاستيراد اليدوي.</p>}
+      {!pret && <p className="jd-warning">أدخل رقم الملف الكامل والمحكمة لهذه الدرجة لتتبعها على محاكم.</p>}
+      <div className="jd-row-actions">
+        <a className="outline" href={portail} target="_blank" rel="noopener noreferrer"><ExternalLink size={15}/> فتح mahakim.ma</a>
+        {row.referenceJudiciaire && <button className="outline" onClick={copier}><Copy size={15}/> نسخ رقم الملف</button>}
+        <button className="outline" aria-expanded={importOuvert} onClick={() => setOpen(importOuvert ? '' : `import-${row.id}`)}><ClipboardPaste size={15}/> استيراد من mahakim.ma</button>
+        {automatique && detail?.actif && <button className="outline" onClick={() => act(() => api.post(`/procedures/${row.id}/suivi/synchronisation`, {}), result => ({
+          NOUVEAUTES: `تم التحيين — عناصر جديدة: ${result.journal.nouveaux} · فروق للمراجعة: ${result.journal.divergences}.`,
+          INCHANGE: 'تم التحيين: لا جديد في محاكم.',
+          ECHEC: 'تعذر الوصول إلى محاكم. البيانات المسجلة محفوظة، ويمكنكم الاستيراد اليدوي.',
+        })[result.journal.resultat])}><RefreshCw size={15}/> تحيين من محاكم</button>}
+        {automatique && detail && (detail.actif
+          ? <button className="outline" onClick={() => act(() => api.del(`/procedures/${row.id}/suivi`), 'أوقف التحيين التلقائي لهذه الدرجة.')}>إيقاف التحيين التلقائي</button>
+          : pret && <button className="outline" onClick={() => act(() => api.post(`/procedures/${row.id}/suivi`, {}), 'فُعّل التحيين التلقائي لهذه الدرجة.')}><RefreshCw size={15}/> تفعيل التحيين التلقائي</button>)}
+        {automatique && !detail && pret && <button className="outline" onClick={() => act(() => api.post(`/procedures/${row.id}/suivi`, {}), 'فُعّل التحيين التلقائي لهذه الدرجة.')}><RefreshCw size={15}/> تفعيل التحيين التلقائي</button>}
+      </div>
+      {importOuvert && <ImportMahakim procedure={row} portail={portail} act={act} onClose={close}/>}
+      {journal.length > 0 && <details className="jd-journal">
+        <summary>سجل التحيين ({journal.length})</summary>
+        <ul>{journal.slice(0, 10).map(item => <li key={item.id}>
+          <bdi>{formatMoment(item.debut)}</bdi> · {originesSynchro[item.origine] || item.origine} · {resultatsSynchro[item.resultat] || item.resultat}
+          {item.resultat !== 'ECHEC' && <span className="jd-muted"> — جديد: {item.nouveaux} · فروق: {item.divergences}</span>}
+        </li>)}</ul>
+      </details>}
     </div>;
   };
 

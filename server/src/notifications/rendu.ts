@@ -13,6 +13,8 @@ export const VARIABLES = [
   'audience.salle',
   'echeance.type',
   'echeance.date',
+  'suivi.nouveautes',
+  'suivi.ecarts',
 ] as const;
 export type Variable = (typeof VARIABLES)[number];
 

@@ -5,6 +5,7 @@
 import request from 'supertest';
 import reference from '../src/delais/jeux-reference.fictifs.json';
 import { SimulateurMahakim } from '../src/mahakim/source';
+import { SynchroService } from '../src/mahakim/synchro.service';
 import { FournisseurSimule, signerRappel } from '../src/notifications/fournisseurs';
 import { NotificationsService } from '../src/notifications/notifications.service';
 import { bootstrap, Cabinet, cabinetFictif, cleIdem, connecter, Ctx, ouvrirDossier, Poste } from './helpers';
@@ -273,6 +274,56 @@ describe('JUD-03 · suivi externe (simulateur, données fictives)', () => {
     // Désactivation : plus de synchronisation, la saisie manuelle continue.
     expect((await p.SECRETAIRE.delete(`/procedures/${pi.id}/suivi`)).body.actif).toBe(false);
     expect((await p.SECRETAIRE.post(`/procedures/${pi.id}/suivi/synchronisation`)).status).toBe(409);
+  });
+
+  it('import du résultat copié depuis le portail : aperçu sans écriture, contrôle du numéro, import confirmé, aucun doublon', async () => {
+    const dossier = await ouvrirDossier(p.SECRETAIRE, cab, 'Affaire importée');
+    const pi = await instance(dossier.id, '1234/8201/2026');
+    // Texte FICTIF, dans la forme d'un tableau copié depuis le portail (cellules séparées par des tabulations).
+    const texte = [
+      'رقم الملف\t1234/8201/2026',
+      'المحكمة\tالمحكمة الابتدائية بمدينة وهمية',
+      'تاريخ الإجراء\tنوع الإجراء\tالقرار\tتاريخ الجلسة المقبلة',
+      '12/10/2026\tجلسة\tتأخير لجلسة\t16/11/2026',
+      '16/11/2026\tجلسة\tإجراء خبرة\t18/01/2027',
+    ].join('\n');
+
+    const apercu = await p.SECRETAIRE.post(`/procedures/${pi.id}/suivi/import/apercu`, { texte });
+    expect(apercu.status).toBe(200);
+    expect(apercu.body).toMatchObject({ reference: '1234/8201/2026', correspondance: true, tribunal: 'المحكمة الابتدائية بمدينة وهمية' });
+    expect(apercu.body.elements.map((item: any) => item.cle)).toEqual(['AUDIENCE:2026-10-12:1', 'AUTRE:2026-10-12:1', 'AUDIENCE:2026-11-16:1', 'EXPERTISE:2026-11-16:1', 'AUDIENCE:2027-01-18:1']);
+    expect(await ctx.prisma.evenementJudiciaire.count({ where: { procedureId: pi.id } })).toBe(0);
+
+    // Sans confirmation, ou avec le résultat d'un autre dossier : rien n'est importé.
+    expect((await p.SECRETAIRE.post(`/procedures/${pi.id}/suivi/import`, { texte })).status).toBe(400);
+    const autre = await p.SECRETAIRE.post(`/procedures/${pi.id}/suivi/import`, { texte: texte.replace('1234/8201/2026', '999/8201/2026'), confirme: true });
+    expect(autre.status).toBe(409);
+    expect(autre.body.erreur.code).toBe('REFERENCE_DIFFERENTE');
+    expect((await p.SECRETAIRE.post(`/procedures/${pi.id}/suivi/import`, { texte: 'لا توجد نتائج', confirme: true })).status).toBe(400);
+
+    const importe = await p.SECRETAIRE.post(`/procedures/${pi.id}/suivi/import`, { texte, confirme: true });
+    expect(importe.status).toBe(200);
+    expect(importe.body.journal).toMatchObject({ origine: 'IMPORT_MANUEL', resultat: 'NOUVEAUTES', nouveaux: 5, divergences: 1, declenchePar: cab.membres.SECRETAIRE.utilisateurId });
+    // Le premier import rattache l'instance au portail sans activer la vérification automatique.
+    expect(importe.body.suivi).toMatchObject({ reference: '1234/8201/2026', actif: false, fraicheur: 'A_JOUR' });
+    expect(await ctx.prisma.evenementJudiciaire.count({ where: { procedureId: pi.id, source: 'MAHAKIM' } })).toBe(5);
+    const ecart = (await p.AVOCAT.get(`/divergences?dossierId=${dossier.id}`)).body;
+    expect(ecart).toHaveLength(1);
+    expect(ecart[0]).toMatchObject({ nature: 'ECART_AUDIENCE', valeurExterne: { date: '2027-01-18' } });
+
+    // Le même texte collé une seconde fois : rien de nouveau, aucun doublon, aucune alerte (l'avocat est devant l'écran).
+    const encore = await p.SECRETAIRE.post(`/procedures/${pi.id}/suivi/import`, { texte, confirme: true });
+    expect(encore.body.journal).toMatchObject({ resultat: 'INCHANGE', nouveaux: 0, inchanges: 5, divergences: 0 });
+    expect(await ctx.prisma.evenementJudiciaire.count({ where: { procedureId: pi.id, source: 'MAHAKIM' } })).toBe(5);
+    expect(await ctx.prisma.notification.count({ where: { evenementCle: { startsWith: `mahakim:${importe.body.suivi.id}:` } } })).toBe(0);
+
+    // Vérification automatique du worker qui trouve du nouveau : le responsable du dossier est prévenu.
+    const automatique = await ctx.app.get(SynchroService).synchroniser(importe.body.suivi.id);
+    expect(automatique).toMatchObject({ origine: 'AUTOMATIQUE', resultat: 'NOUVEAUTES' });
+    const alertes = await ctx.prisma.notification.findMany({ where: { evenementCle: `mahakim:${importe.body.suivi.id}:${automatique.id}` } });
+    expect(alertes.map(item => [item.modele, item.canal, item.destinataireType])).toEqual([['nouveaute_mahakim', 'INTERNE', 'MEMBRE']]);
+    const suivi = (await p.AVOCAT.get(`/procedures/${pi.id}/suivi`)).body;
+    expect(suivi.journal.map((item: any) => item.origine)).toEqual(['AUTOMATIQUE', 'IMPORT_MANUEL', 'IMPORT_MANUEL']);
   });
 });
 

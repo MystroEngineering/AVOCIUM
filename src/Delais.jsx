@@ -7,7 +7,7 @@ import { canaux, statutsNotification } from './judiciaireLabels.js';
 import './dossier-detail.css';
 import './judiciaire.css';
 
-const modeles = { rappel_audience: 'تذكير بجلسة', echeance_a_verifier: 'أجل يحتاج إلى تحقق', echeance_a_valider: 'أجل ينتظر المصادقة' };
+const modeles = { rappel_audience: 'تذكير بجلسة', echeance_a_verifier: 'أجل يحتاج إلى تحقق', echeance_a_valider: 'أجل ينتظر المصادقة', nouveaute_mahakim: 'تحديث من محاكم' };
 const filtres = [['tous', 'الكل'], ['A_VERIFIER', 'للتحقق'], ['CALCULEE', 'للمصادقة'], ['depasses', 'متجاوزة'], ['VALIDEE', 'مصادق عليها']];
 
 /**

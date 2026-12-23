@@ -8,7 +8,7 @@ Toutes les données utilisées en développement et en recette automatisée sont
 | --- | --- | --- |
 | JUD-01 · Procédures et exécution | Plusieurs instances par dossier, instance parente, nature, parties par instance. Faits datés (expertise, décision, notification, recours, exécution) avec source, auteur et date d'enregistrement. Un recours ouvre l'instance d'appel ou de cassation liée. Chronologie du dossier. | — |
 | JUD-02 · Délais judiciaires | Moteur de règles versionné et explicable, avec validation humaine. Délai « à vérifier » attribué et rappelé quand la règle ou la date manque. | **Règles réelles à fournir et à valider par un juriste marocain.** Aucune règle de droit n'est codée. |
-| JUD-03 · Mahakim | Adaptateur désactivable, avec un simulateur sur données fictives. Déduplication, délai d'attente, reprises progressives, file de validation, âge des données. | **L'existence d'un accès autorisé n'est pas établie.** Aucun accès réel n'est implémenté (voir plus bas). |
+| JUD-03 · Mahakim | Import du résultat copié depuis mahakim.ma (analyse locale, aperçu, confirmation). Adaptateur désactivable avec un simulateur sur données fictives, vérification aux créneaux 09:00, 12:00, 15:00 et 18:00 (Casablanca), alerte au responsable. Déduplication, délai d'attente, reprises progressives, file de validation, âge des données. | **L'existence d'un accès autorisé n'est pas établie.** Aucun accès réel n'est implémenté (voir plus bas). |
 | COM-01 · Notifications | File transactionnelle et dédupliquée, interne, courriel et WhatsApp selon la configuration, envoi manuel ou automatique. Préférences, modèles validés, heure de Casablanca, annulation, historique des statuts. Rappels de fournisseur signés et rejouables. | **Prestataire courriel/WhatsApp à contractualiser.** Sans lui, les messages externes passent en échec visible. |
 | COM-02 · Portail client | Compte invité rattaché aux clients représentés, invitations expirables et révocables. Publication explicite d'une audience, d'un état ou d'une version de pièce. Dépôt du client en quarantaine. Révocation immédiate. Écran portail et acceptation de l'invitation. | — |
 
@@ -97,12 +97,19 @@ Les jours non ouvrés (fériés) sont portés par le jeu de règles.
 
 ## JUD-03 · Source externe (Mahakim)
 
-- **Aucun accès réel n'est implémenté.** Nous n'avons trouvé ni API ouverte aux cabinets, ni convention d'accès. Interroger le portail public de façon automatisée sans autorisation écrite n'est pas acceptable.
+- **Aucun accès automatique réel n'est implémenté.** Nous n'avons trouvé ni API ouverte aux cabinets, ni convention d'accès. Interroger le portail public de façon automatisée sans autorisation écrite n'est pas acceptable. De plus, le portail bloque les requêtes automatiques (page « لقد رصدنا نشاطًا غير معتاد »), et ce blocage n'est pas contourné.
+- **Import du résultat copié (disponible sans autorisation).** L'avocat ouvre lui-même le suivi du dossier sur mahakim.ma, copie le texte du résultat (Ctrl+A, Ctrl+C) et le colle dans la fiche dossier, onglet « المساطر والآجال », bloc « تتبع محاكم ».
+  - `POST /procedures/:id/suivi/import/apercu` analyse le texte **sur le serveur du cabinet** ([src/mahakim/import-texte.ts](../../server/src/mahakim/import-texte.ts)) et n'écrit rien. Aucune donnée n'est envoyée à un service externe, et le texte n'est pas conservé.
+  - L'analyse lit les dates, l'heure et des mots-clés (جلسة، حكم، تبليغ، خبرة…), que le tableau ait été copié une rangée par ligne ou une cellule par ligne. Le numéro du dossier est reconnu dans les deux ordres (`69902/8221/2026` ou `2026/8221/69902`).
+  - `POST /procedures/:id/suivi/import` exige `confirme: true`. Il refuse un texte dont le numéro ne correspond pas à l'instance (`409 REFERENCE_DIFFERENTE`), puis passe par le même circuit qu'une synchronisation : clés stables `TYPE:AAAA-MM-JJ:n`, aucun doublon si le même résultat est collé deux fois, écarts en file de validation.
+  - Le journal indique l'origine (`IMPORT_MANUEL` ou `AUTOMATIQUE`) et l'auteur. Un premier import rattache l'instance au portail sans activer la vérification automatique.
+  - **À confirmer sur de vrais résultats :** l'analyse a été écrite et testée sur des textes fictifs. Elle doit être vérifiée sur quelques résultats réels copiés depuis le portail (anonymisés), puis ajustée au besoin dans les tests de [import-texte.spec.ts](../../server/src/mahakim/import-texte.spec.ts).
 - **Prérequis avant d'activer une source réelle :** obtenir l'autorisation, écrire l'adaptateur derrière l'interface `SourceJudiciaire` ([src/mahakim/source.ts](../../server/src/mahakim/source.ts)), puis le recetter avec le même test que le simulateur.
 - **Modes (`MAHAKIM_MODE`) :**
   - `desactive` (par défaut) : la synchronisation est tracée comme indisponible et la saisie manuelle reste entière ;
   - `simulateur` : données fictives, interdit en production.
-- **Synchronisation.** L'appel à la source est borné par `MAHAKIM_DELAI_MS`. Après un échec, les reprises s'espacent : 1 min, 2, 4… jusqu'à 6 h au plus. Les données déjà importées sont conservées.
+- **Synchronisation.** Les vérifications automatiques ont lieu aux créneaux `MAHAKIM_CRENEAUX` (par défaut 09:00, 12:00, 15:00 et 18:00, heure de Casablanca). L'appel à la source est borné par `MAHAKIM_DELAI_MS`. Après un échec, les reprises s'espacent : 1 min, 2, 4… jusqu'à 6 h au plus. Les données déjà importées sont conservées. Une actualisation demandée à l'écran est limitée à une par minute et par instance (`MAHAKIM_ATTENTE_SECONDES`, `429 PATIENTER`).
+- **Alerte.** Quand une vérification du worker trouve du nouveau, le responsable du dossier reçoit un message `nouveaute_mahakim` (interne, et courriel ou WhatsApp si le cabinet a validé un modèle de ce code). Les variables `{{suivi.nouveautes}}` et `{{suivi.ecarts}}` donnent le nombre d'éléments nouveaux et d'écarts. Une actualisation ou un import fait à l'écran ne déclenche pas d'alerte.
 - **Déduplication.** Chaque élément devient un fait de source `MAHAKIM`, dédupliqué par sa clé externe (contrainte unique).
 - **File de validation.** Deux cas y mènent :
   - un élément modifié côté source ;
@@ -178,6 +185,7 @@ Les jours non ouvrés (fériés) sont portés par le jeu de règles.
 | `NOTIF_RAPPEL_SECRET` | — | Secret HMAC des rappels du fournisseur (32 caractères au moins) |
 | `MAHAKIM_MODE` | `desactive` | `simulateur` : données fictives (interdit en production) |
 | `MAHAKIM_DELAI_MS` | `10000` | Délai d'attente d'un appel à la source |
-| `MAHAKIM_INTERVALLE_MINUTES` | `360` | Intervalle entre deux synchronisations réussies |
+| `MAHAKIM_CRENEAUX` | `09:00,12:00,15:00,18:00` | Créneaux quotidiens de vérification automatique (heure de Casablanca) |
+| `MAHAKIM_ATTENTE_SECONDES` | `60` | Attente minimale entre deux actualisations demandées à l'écran |
 
 Le worker (`npm run worker`) traite les pièces en quarantaine, la file des notifications et les suivis arrivés à échéance.

@@ -216,6 +216,7 @@ export class NotificationsService {
       'cabinet.nom': cabinet?.nom, 'destinataire.nom': contact.nom, 'dossier.reference': dossier?.reference, 'dossier.objet': dossier?.objet,
       'audience.date': formaterDate(payload.date, contact.langue), 'audience.heure': payload.heure, 'audience.tribunal': payload.tribunal, 'audience.salle': payload.salle,
       'echeance.type': payload.typeRecours, 'echeance.date': formaterDate(payload.echeance, contact.langue),
+      'suivi.nouveautes': payload.nouveautes, 'suivi.ecarts': payload.ecarts,
     };
   }
 

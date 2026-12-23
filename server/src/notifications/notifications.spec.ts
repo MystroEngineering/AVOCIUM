@@ -1,5 +1,5 @@
 import { signerRappel, verifierSignature } from './fournisseurs';
-import { dateLocale, formaterDate, heureLocaleVersUtc } from './fuseau';
+import { dateLocale, formaterDate, heureLocaleVersUtc, prochainCreneau } from './fuseau';
 import { rendre, variablesInconnues } from './rendu';
 
 describe('fuseau Africa/Casablanca', () => {
@@ -18,6 +18,12 @@ describe('fuseau Africa/Casablanca', () => {
   });
   it('refuse une heure invalide', () => {
     expect(() => heureLocaleVersUtc('2026-12-10', '24:00')).toThrow();
+  });
+  it('vérification Mahakim : créneau suivant du jour, puis 09:00 le lendemain après 18:00 (heure de Casablanca)', () => {
+    const creneaux = ['09:00', '12:00', '15:00', '18:00'];
+    expect(prochainCreneau(new Date('2026-12-10T10:30:00Z'), creneaux).toISOString()).toBe('2026-12-10T11:00:00.000Z');
+    expect(prochainCreneau(new Date('2026-12-10T11:00:00Z'), creneaux).toISOString()).toBe('2026-12-10T14:00:00.000Z');
+    expect(prochainCreneau(new Date('2026-12-10T19:00:00Z'), creneaux).toISOString()).toBe('2026-12-11T08:00:00.000Z');
   });
 });
 

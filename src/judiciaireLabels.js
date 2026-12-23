@@ -15,7 +15,10 @@ export const motifs = {
   FAIT_DECLENCHEUR_MANQUANT: 'الواقعة المنشئة للأجل غير مسجلة.',
   CALCUL_IMPOSSIBLE: 'تعذر الحساب الآلي.',
 };
-export const sources = { SAISIE: 'إدخال يدوي', MAHAKIM: 'محاكم (متابعة آلية)', IMPORT: 'استيراد' };
+export const sources = { SAISIE: 'إدخال يدوي', MAHAKIM: 'محاكم', IMPORT: 'استيراد' };
+/** Origine d'un passage du suivi Mahakim et son résultat (journal). */
+export const originesSynchro = { AUTOMATIQUE: 'تحقق تلقائي', IMPORT_MANUEL: 'استيراد يدوي' };
+export const resultatsSynchro = { NOUVEAUTES: 'معطيات جديدة', INCHANGE: 'لا جديد', ECHEC: 'تعذر التحقق' };
 export const fraicheurs = { A_JOUR: 'محينة', ANCIENNE: 'قديمة (أكثر من 24 ساعة)', EN_ECHEC: 'فشل آخر تحيين', JAMAIS: 'لم تتم أي مزامنة بعد' };
 export const statutsAudience = { PROGRAMMEE: 'مبرمجة', A_DATER: 'بدون تاريخ', RENVOYEE: 'مؤجلة', TENUE: 'منعقدة', ANNULEE: 'ملغاة' };
 export const statutsNotification = { A_VALIDER: 'ينتظر الإرسال اليدوي', EN_ATTENTE: 'في قائمة الانتظار', ENVOYEE: 'أُرسل', DELIVREE: 'وصل', LUE: 'قُرئ', ECHEC: 'فشل', ANNULEE: 'ملغى' };

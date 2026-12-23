@@ -1,16 +1,16 @@
 /* Lot P2 : procédures, délais, suivi externe, portail (mode serveur). Lecture de droite à gauche. */
-.jd-page, .portal { --ink: var(--c-ink); --line: var(--c-line); --accent: var(--c-primary); --muted: #5d6d83; --soft: #f5f7fb; color: var(--ink); }
-.jd { --muted: #5d6d83; --soft: #f5f7fb; }
+.jd-page, .portal { --ink: var(--c-ink); --line: var(--c-line); --accent: var(--c-primary); --muted: #636c7d; --soft: #faf9f6; color: var(--ink); }
+.jd { --muted: #636c7d; --soft: #faf9f6; }
 .jd { display: grid; gap: 14px; }
 .jd-instance { margin-inline-start: calc(var(--depth, 0) * 22px); border-inline-start: 4px solid color-mix(in srgb, var(--accent) calc(40% + var(--depth, 0) * 20%), transparent); scroll-margin-top: 80px; }
 .jd-instance h2 small { color: var(--muted); font-weight: 500; }
-.jd-sub { display: flex; align-items: center; gap: 6px; font-size: 14px; margin: 16px 0 8px; color: #3c4d63; }
+.jd-sub { display: flex; align-items: center; gap: 6px; font-size: 14px; margin: 16px 0 8px; color: #464c59; }
 .jd-muted { color: var(--muted); font-size: 12.5px; }
 .jd-date { font-weight: 700; white-space: nowrap; }
 .jd-warning { background: #fdf2dd; color: #7a4f0d; border-radius: 10px; padding: 8px 12px; margin: 6px 0; font-size: 13.5px; }
 .jd-missing { color: #b42828; }
 
-.jd-form { background: #f7f9fc; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin: 10px 0; }
+.jd-form { background: #fbfaf8; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin: 10px 0; }
 .jd-form h3 { margin: 0 0 10px; font-size: 14.5px; }
 .jd-form label small { color: var(--muted); font-size: 12px; }
 .jd-form label b { color: #b42828; }
@@ -32,13 +32,13 @@
 .jd-explain ol { margin: 6px 0; padding-inline-start: 20px; font-size: 13.5px; line-height: 1.8; }
 
 .dd-badge:is([data-tone=A_VERIFIER], [data-tone=ANCIENNE]) { background: #fdf2dd; color: #8a5a0f; }
-.dd-badge:is([data-tone=CALCULEE], [data-tone=JAMAIS]) { background: #e8eefc; color: #2f4fa3; }
+.dd-badge:is([data-tone=CALCULEE], [data-tone=JAMAIS]) { background: #ecf1f8; color: #356c9e; }
 .dd-badge:is([data-tone=VALIDEE], [data-tone=FAITE], [data-tone=A_JOUR]) { background: #e3f6ea; color: #1b7a44; }
 .dd-badge:is([data-tone=late], [data-tone=EN_ECHEC], [data-tone=ECHEC]) { background: #fdeaea; color: #b42828; }
 .dd-badge[data-tone=fictif] { background: #f1e8fd; color: #6a3fb0; }
 .dd-badge[data-tone=DECISION] { background: #e6f4f2; color: #0f6a63; }
 
-.jd-sync { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 10px; background: #f7f9fc; font-size: 13px; margin-top: 8px; }
+.jd-sync { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 10px; background: #fbfaf8; font-size: 13px; margin-top: 8px; }
 .jd-list > li { padding: 8px 0; border-bottom: 1px solid var(--soft); }
 .jd-list p { margin: 4px 0; }
 .jd-compact > li { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 0; }
@@ -63,3 +63,28 @@
 .portal-cases { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
 .portal-cases button { text-align: right; display: grid; gap: 4px; padding: 14px; border-radius: 12px; border: 1px solid var(--line); background: #fff; }
 @media (max-width: 720px) { .jd-instance { margin-inline-start: 0; } .jd-timeline li { grid-template-columns: 1fr; gap: 2px; } }
+
+/* Suivi mahakim.ma : état, actions, import du résultat copié (aperçu puis confirmation), journal. */
+.jd-mahakim { display: grid; gap: 6px; margin-top: 10px; padding: 12px 14px; border: 1px solid var(--c-line); border-radius: var(--r-lg); background: var(--c-surface-2); font-size: 13.5px; }
+.jd-mahakim p { margin: 0; }
+.jd-mahakim-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.jd-mahakim-head strong { font-size: 14.5px; color: var(--c-ink); }
+.jd-mahakim .jd-row-actions { margin-top: 4px; }
+.jd-mahakim .jd-row-actions a.outline { text-decoration: none; }
+.jd-import { background: var(--c-surface); }
+.jd-steps { margin: 0 0 6px; padding-inline-start: 20px; display: grid; gap: 2px; line-height: 1.8; }
+.jd-steps a { color: var(--c-primary); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+.jd-paste { display: grid; gap: 6px; margin-top: 8px; font-weight: 600; }
+.jd-paste textarea { width: 100%; min-height: 160px; font-size: 13.5px; line-height: 1.8; }
+.jd-preview { display: grid; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--c-line); }
+.jd-preview-head { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
+.jd-ok { display: inline-flex; align-items: center; gap: 6px; color: var(--c-success); font-weight: 600; }
+.jd-preview-wrap { overflow-x: auto; border: 1px solid var(--c-line); border-radius: var(--r-md); }
+.jd-preview-table { width: 100%; font-size: 13.5px; }
+.jd-preview-table tbody tr:last-child td { border-bottom: 0; }
+.jd-preview-table td { white-space: normal; vertical-align: top; }
+.jd-preview-table td:first-child { white-space: nowrap; }
+.jd-confirm { align-items: flex-start; line-height: 1.7; }
+.jd-confirm input { margin-top: 4px; flex-shrink: 0; }
+.jd-journal summary { cursor: pointer; color: var(--c-muted); font-size: 13px; }
+.jd-journal ul { margin: 6px 0 0; padding-inline-start: 18px; display: grid; gap: 2px; font-size: 13px; }

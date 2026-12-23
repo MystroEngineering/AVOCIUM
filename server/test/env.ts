@@ -33,3 +33,4 @@ process.env.NOTIF_FOURNISSEUR = 'simule';
 process.env.NOTIF_RAPPEL_SECRET = 'secret-de-test-rappels-fournisseur-0123456789';
 process.env.MAHAKIM_MODE = 'simulateur';
 process.env.MAHAKIM_DELAI_MS = '300';
+process.env.MAHAKIM_ATTENTE_SECONDES = '0';

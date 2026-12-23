@@ -11,12 +11,17 @@ import { heure, texte, toDate, uuid, Zod } from '../common/validation';
 import { DelaisService, echeanceDto } from '../delais/delais.service';
 import { evenementDto } from '../judiciaire/judiciaire.controller';
 import { NotificationsService } from '../notifications/notifications.service';
+import { analyserTexteMahakim, normaliserReference, TEXTE_MAX } from './import-texte';
 import { SourcesJudiciaires } from './source';
 import { SynchroService, valeurExterne } from './synchro.service';
 
 const activation = z.object({ reference: texte(60).optional(), tribunal: texte(200).optional() }).strict();
 const traitement = z.object({ commentaire: z.string().trim().max(500).optional() }).strict();
 const rattachement = z.object({ lieAId: uuid }).strict();
+/** Texte du résultat de suivi copié depuis le portail ; analysé en mémoire, jamais conservé. */
+const texteCopie = z.object({ texte: z.string().trim().min(1, 'Collez le texte du résultat.').max(TEXTE_MAX + 10_000) }).strict();
+const importConfirme = z.object({ texte: texteCopie.shape.texte, confirme: z.literal(true, { message: 'Confirmez que le résultat correspond au dossier, à la juridiction et au niveau affichés.' }) }).strict();
+const PORTAIL = 'https://www.mahakim.ma/';
 const listeDivergences = z.object({ statut: z.enum(['A_TRAITER', 'ACCEPTEE', 'REJETEE']).default('A_TRAITER'), dossierId: uuid.optional() });
 
 type SuiviRow = Prisma.SuiviJudiciaireGetPayload<{}>;
@@ -29,7 +34,8 @@ const suiviDto = (row: SuiviRow, maintenant = Date.now()) => {
     id: row.id, procedureId: row.procedureId, source: row.source, reference: row.reference, tribunal: row.tribunal, actif: row.actif,
     dernierEssai: row.dernierEssai, dernierSucces: row.dernierSucces, dernierChangement: row.dernierChangement, prochainEssai: row.prochainEssai,
     echecsConsecutifs: row.echecsConsecutifs, derniereErreur: row.derniereErreur, ageMinutes,
-    fraicheur: ageMinutes === null ? 'JAMAIS' : row.echecsConsecutifs > 0 ? 'EN_ECHEC' : ageMinutes > VIEILLES_DONNEES_MINUTES ? 'ANCIENNE' : 'A_JOUR',
+    // Un import manuel postérieur au dernier échec rend les données à jour, même si la vérification automatique échoue encore.
+    fraicheur: ageMinutes === null ? 'JAMAIS' : row.echecsConsecutifs > 0 && (!row.dernierEssai || row.dernierEssai > row.dernierSucces!) ? 'EN_ECHEC' : ageMinutes > VIEILLES_DONNEES_MINUTES ? 'ANCIENNE' : 'A_JOUR',
   };
 };
 
@@ -54,7 +60,11 @@ export class SuiviController {
   async source(@Acteur() actor: Actor) {
     await this.access.exiger(actor, 'judiciaire.lire');
     const source = this.sources.courante();
-    return { mode: config().MAHAKIM_MODE, active: source.active, donneesFictives: source.nom === 'simulateur', intervalleMinutes: config().MAHAKIM_INTERVALLE_MINUTES };
+    // Sans source active, la vérification automatique attend une autorisation ; l'import du résultat copié reste disponible.
+    return {
+      mode: config().MAHAKIM_MODE, active: source.active, donneesFictives: source.nom === 'simulateur',
+      creneaux: config().MAHAKIM_CRENEAUX, fuseau: 'Africa/Casablanca', attenteSecondes: config().MAHAKIM_ATTENTE_SECONDES, importManuel: true, portail: PORTAIL,
+    };
   }
 
   @Get('procedures/:id/suivi')
@@ -101,9 +111,59 @@ export class SuiviController {
     const row = await this.prisma.suiviJudiciaire.findFirst({ where: { procedureId: id, cabinetId: actor.cabinetId } });
     if (!row) throw notFound('Suivi');
     if (!row.actif) throw conflict('SUIVI_INACTIF', 'Le suivi de cette instance est désactivé.');
+    const attente = config().MAHAKIM_ATTENTE_SECONDES * 1000;
+    if (attente && row.dernierEssai && Date.now() - row.dernierEssai.getTime() < attente) {
+      throw new ApiError(429, 'PATIENTER', 'Veuillez patienter une minute avant une nouvelle demande.', { reessayerApres: new Date(row.dernierEssai.getTime() + attente) });
+    }
     const journal = await this.synchro.synchroniser(row.id, actor.utilisateurId);
     await this.audit.log(actor, { action: 'suivi.synchroniser', objetType: 'SuiviJudiciaire', objetId: row.id, resultat: journal.resultat === 'ECHEC' ? 'ECHEC' : 'OK', details: { resultat: journal.resultat, nouveaux: journal.nouveaux, divergences: journal.divergences } });
     return { journal, suivi: suiviDto(await this.prisma.suiviJudiciaire.findUniqueOrThrow({ where: { id: row.id } })) };
+  }
+
+  /**
+   * Aperçu de l'import : analyse locale du texte copié depuis le portail, sans rien écrire. L'avocat voit les étapes et
+   * audiences reconnues, et si le numéro lu dans le texte correspond bien à cette instance.
+   */
+  @Post('procedures/:id/suivi/import/apercu')
+  @HttpCode(200)
+  async apercu(@Acteur() actor: Actor, @Param('id', new Zod(uuid)) id: string, @Body(new Zod(texteCopie)) body: z.infer<typeof texteCopie>) {
+    const procedure = await this.procedure(actor, id, 'suivi.gerer');
+    const suivi = await this.prisma.suiviJudiciaire.findFirst({ where: { procedureId: procedure.id, cabinetId: actor.cabinetId } });
+    return this.analyser(body.texte, suivi?.reference ?? procedure.referenceJudiciaire);
+  }
+
+  /**
+   * Import confirmé : les éléments reconnus passent par le même circuit qu'une synchronisation (clés stables, aucun doublon,
+   * écarts en file de validation). Le texte n'est pas conservé ; le journal indique l'origine « import manuel » et son auteur.
+   */
+  @Post('procedures/:id/suivi/import')
+  @HttpCode(200)
+  async importer(@Acteur() actor: Actor, @Param('id', new Zod(uuid)) id: string, @Body(new Zod(importConfirme)) body: z.infer<typeof importConfirme>) {
+    const procedure = await this.procedure(actor, id, 'suivi.gerer');
+    let suivi = await this.prisma.suiviJudiciaire.findFirst({ where: { procedureId: procedure.id, cabinetId: actor.cabinetId } });
+    const reference = suivi?.reference ?? procedure.referenceJudiciaire;
+    const tribunal = suivi?.tribunal ?? procedure.juridiction;
+    if (!reference || !tribunal) throw invalid('Renseignez le numéro complet du dossier et sa juridiction pour cette instance.');
+    const analyse = this.analyser(body.texte, reference);
+    if (analyse.correspondance === false) {
+      throw conflict('REFERENCE_DIFFERENTE', 'Le numéro de dossier lu dans le texte ne correspond pas à cette instance.', { lue: analyse.reference, attendue: analyse.referenceAttendue });
+    }
+    if (!analyse.elements.length) throw invalid('Résultat incomplet ou dates non reconnues. Vérifiez le texte copié avant de réessayer.', { avertissements: analyse.avertissements });
+    // Premier import sans suivi : l'instance est rattachée au portail, sans activer la vérification automatique.
+    suivi ??= await this.prisma.suiviJudiciaire.create({ data: { cabinetId: actor.cabinetId, procedureId: procedure.id, reference, tribunal, actif: false, creeParId: actor.utilisateurId } });
+    const journal = await this.synchro.appliquer({ ...suivi, procedure: { dossierId: procedure.dossierId } }, analyse.elements, { origine: 'IMPORT_MANUEL', declenchePar: actor.utilisateurId });
+    await this.audit.log(actor, { action: 'suivi.importer', objetType: 'SuiviJudiciaire', objetId: suivi.id, details: { elements: analyse.elements.length, nouveaux: journal.nouveaux, inchanges: journal.inchanges, divergences: journal.divergences } });
+    return { journal, suivi: suiviDto(await this.prisma.suiviJudiciaire.findUniqueOrThrow({ where: { id: suivi.id } })) };
+  }
+
+  private analyser(texte: string, reference: string | null) {
+    const analyse = analyserTexteMahakim(texte);
+    const referenceAttendue = normaliserReference(reference);
+    const correspondance = analyse.reference && referenceAttendue ? analyse.reference === referenceAttendue : null;
+    const avertissements = correspondance === false
+      ? [`رقم الملف في النص (${analyse.reference}) يختلف عن رقم هذه الدرجة (${referenceAttendue}).`, ...analyse.avertissements]
+      : analyse.avertissements;
+    return { ...analyse, avertissements, referenceAttendue, correspondance };
   }
 
   /** File de validation des écarts, limitée aux dossiers accessibles. */

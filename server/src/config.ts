@@ -33,7 +33,11 @@ const schema = z.object({
   /** Source judiciaire externe (JUD-03) : désactivée par défaut ; « simulateur » sur données fictives. Aucun accès réel sans autorisation écrite. */
   MAHAKIM_MODE: z.enum(['desactive', 'simulateur']).default('desactive'),
   MAHAKIM_DELAI_MS: z.coerce.number().int().min(100).max(120_000).default(10_000),
-  MAHAKIM_INTERVALLE_MINUTES: z.coerce.number().int().min(5).max(10_080).default(360),
+  /** Créneaux quotidiens de vérification automatique, heure de Casablanca (« 09:00,12:00,15:00,18:00 »). */
+  MAHAKIM_CRENEAUX: z.string().trim().regex(/^([01]\d|2[0-3]):[0-5]\d(\s*,\s*([01]\d|2[0-3]):[0-5]\d)*$/, 'liste d’heures HH:MM séparées par des virgules')
+    .default('09:00,12:00,15:00,18:00').transform(value => [...new Set(value.split(',').map(item => item.trim()))].sort()),
+  /** Attente minimale entre deux actualisations demandées par un utilisateur pour un même dossier. */
+  MAHAKIM_ATTENTE_SECONDES: z.coerce.number().int().min(0).max(3_600).default(60),
 });
 
 export type Config = z.infer<typeof schema> & { secureCookies: boolean };

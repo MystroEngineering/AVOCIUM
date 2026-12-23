@@ -35,3 +35,16 @@ export function formaterDate(date: string | null | undefined, langue: string) {
   const locale = langue === 'fr' ? 'fr-MA' : 'ar-MA-u-nu-latn';
   return new Intl.DateTimeFormat(locale, { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(date + 'T12:00:00Z'));
 }
+
+/** Premier créneau (heures locales « HH:MM », triées) strictement après l'instant donné, aujourd'hui ou les jours suivants. */
+export function prochainCreneau(apres: Date, creneaux: string[], fuseau = FUSEAU_CABINET) {
+  const jour = dateLocale(apres, fuseau);
+  for (let decalage = 0; decalage <= 2; decalage++) {
+    const date = new Date(Date.parse(jour + 'T12:00:00Z') + decalage * 86_400_000).toISOString().slice(0, 10);
+    for (const heure of creneaux) {
+      const instant = heureLocaleVersUtc(date, heure, fuseau);
+      if (instant.getTime() > apres.getTime()) return instant;
+    }
+  }
+  throw new Error('Aucun créneau de vérification configuré.');
+}

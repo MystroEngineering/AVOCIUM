@@ -133,6 +133,12 @@ enum ResultatSynchro {
   ECHEC
 }
 
+/// Origine d'un passage : vérification de la source, ou résultat du portail collé par un membre du cabinet.
+enum OrigineSynchro {
+  AUTOMATIQUE
+  IMPORT_MANUEL
+}
+
 enum StatutDivergence {
   A_TRAITER
   ACCEPTEE
@@ -737,6 +743,7 @@ model JournalSynchronisation {
   divergences  Int             @default(0)
   erreur       String?
   declenchePar String?         @db.Uuid
+  origine      OrigineSynchro  @default(AUTOMATIQUE)
 
   suivi SuiviJudiciaire @relation(fields: [suiviId, cabinetId], references: [id, cabinetId], onDelete: Cascade)
 
