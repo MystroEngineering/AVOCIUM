@@ -1,4 +1,5 @@
 import { createServer } from 'node:http';
+import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -35,6 +36,8 @@ export function startServer({ port, dir, dist = join(root, 'dist'), host, ...opt
 }
 
 export const settings = (env = process.env) => ({
+  appKey: env.APP_KEY, bank: env.BILLING_BANK || '', support: env.SUPPORT_EMAIL || '',
+  plans: JSON.parse(readFileSync(env.PLANS_FILE || new URL('./plans.json', import.meta.url), 'utf8')),
   port: Number(env.PORT || 3001), dir: resolve(env.DATA_DIR || join(root, 'data')),
   openSignup: env.OPEN_SIGNUP === '1', secure: env.COOKIE_SECURE === '1', trustProxy: env.TRUST_PROXY === '1',
   ai: { key: env.ANTHROPIC_API_KEY, model: env.ASSISTANT_MODEL || 'claude-sonnet-5-6', quota: Number(env.ASSISTANT_QUOTA || 200) },

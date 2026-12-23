@@ -3,6 +3,11 @@ import { t } from './i18n.js';
 const messages = {
   offline: t('تعذر الاتصال بالخادم.', 'Le serveur ne répond pas. Vérifiez votre connexion.'),
   login: t('انتهت الجلسة. سجّل الدخول من جديد.', 'Votre session a expiré. Reconnectez-vous.'),
+  bad_code: t('الرمز غير صحيح أو استُعمل من قبل.', 'Ce code est incorrect ou déjà utilisé.'),
+  expired: t('انتهى الاشتراك: البيانات للاطلاع فقط.', 'L’abonnement est terminé : les données sont en lecture seule.'),
+  seats: t('بلغتم عدد المستخدمين المسموح به في باقتكم.', 'Le nombre d’utilisateurs de votre forfait est atteint.'),
+  too_many_users: t('عدد أعضائكم أكبر من سعة هذه الباقة.', 'Votre équipe compte trop de membres pour ce forfait.'),
+  ai_plan: t('باقتكم لا تشمل المساعد.', 'Votre forfait ne comprend pas l’assistant.'),
   bad_login: t('المعلومات غير صحيحة.', 'Ces identifiants ne sont pas reconnus.'),
   too_many: t('محاولات كثيرة. أعد المحاولة بعد 15 دقيقة.', 'Trop de tentatives. Réessayez dans 15 minutes.'),
   forbidden: t('لا تملك الصلاحية لهذا الإجراء.', 'Vos droits ne permettent pas cette action.'),

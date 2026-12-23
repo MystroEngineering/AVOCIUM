@@ -1,0 +1,5 @@
+[
+  { "id": "solo", "fr": "Solo", "ar": "فردي", "seats": 1, "ai": 0, "monthly": null, "yearly": null },
+  { "id": "equipe", "fr": "Équipe", "ar": "فريق", "seats": 5, "ai": 200, "monthly": null, "yearly": null },
+  { "id": "cabinet", "fr": "Cabinet", "ar": "مكتب", "seats": 15, "ai": 1000, "monthly": null, "yearly": null }
+]

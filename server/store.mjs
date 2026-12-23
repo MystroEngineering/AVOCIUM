@@ -23,6 +23,12 @@ export function openStore(dir) {
       target TEXT NOT NULL, at TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS ai_usage(firm TEXT NOT NULL, month TEXT NOT NULL, count INTEGER NOT NULL, PRIMARY KEY(firm, month));
   `);
+  db.exec(`CREATE TABLE IF NOT EXISTS payments(id TEXT PRIMARY KEY, firm TEXT NOT NULL REFERENCES firms(id), plan TEXT NOT NULL, months INTEGER NOT NULL, amount REAL NOT NULL,
+    reference TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', path TEXT NOT NULL, name TEXT NOT NULL, at TEXT NOT NULL);`);
+  // Colonnes ajoutées après la première version : une base existante est complétée sans perte.
+  for (const [table, column, type] of [['firms', 'plan', 'TEXT'], ['firms', 'until', 'INTEGER'], ['firms', 'trial', 'INTEGER NOT NULL DEFAULT 0'],
+    ['users', 'totp', 'BLOB'], ['users', 'pending', 'BLOB'], ['users', 'totp_last', 'INTEGER NOT NULL DEFAULT 0'], ['users', 'recovery', "TEXT NOT NULL DEFAULT '[]'"]])
+    if (!db.prepare(`PRAGMA table_info(${table})`).all().some(row => row.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
   const cache = new Map();
   const prepare = sql => {
     if (!cache.has(sql)) cache.set(sql, db.prepare(sql));

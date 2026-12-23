@@ -53,3 +53,7 @@ test('synchronisation : seules les différences partent', () => {
   const a = { id: 'a', _v: 2 }, b = { id: 'b' };
   assert.deepEqual(difference({ clients: [a, b] }, { clients: [{ ...a, nom: 'x' }] }).map(({ op, id, version }) => [op, id, version]), [['put', 'a', 2], ['delete', 'b', 0]]);
 });
+test('mode sombre : clair et foncé s’échangent', async () => {
+  const { invert } = await import('../vite.dark.js');
+  assert.match(invert('#fff'), /13%\)$/); assert.match(invert('#000000'), /96%\)$/);
+});

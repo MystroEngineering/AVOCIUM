@@ -4,6 +4,9 @@ import CaseView, { ConflictNotice, degrees } from './CaseView.jsx';
 import { MessagesPage } from './Messages.jsx';
 import NotePrint from './NotePrint.jsx';
 import Assistant from './Assistant.jsx';
+import { Billing, TwoFactor } from './Account.jsx';
+import { CaseImport } from './CaseTools.jsx';
+import { Help } from './Landing.jsx';
 import { PortalAdmin, roleNames, Team } from './Admin.jsx';
 import ClientView, { ClientCards, plural } from './ClientView.jsx';
 import { Notifications, Password, QuickActions, QuickSearch, ThemeButton } from './Topbar.jsx';
@@ -11,7 +14,7 @@ import { courtGroups } from './courts.js';
 import { computeDeadline, RULES } from './deadlines.js';
 import { findConflicts } from './conflicts.js';
 import { level, moduleOf } from './permissions.js';
-import { dir, formatDate, lang, setLanguage, t } from './i18n.js';
+import { dir, formatDate, lang, locale, setLanguage, t } from './i18n.js';
 import { templateSeeds } from './templates.js';
 import { Board, Calendar, Finance, InvoiceLines, PaymentLines } from './OfficeViews.jsx';
 import { addDays, amount, courtSeeds, courtTypes, documentTypes, hearingTypes, invoiceStates, invoiceTotals, isOverdue, memoTypes, newLine, taskStates } from './office.js';
@@ -19,7 +22,7 @@ import Dossiers, { labels as caseLabels } from './Dossiers.jsx';
 import { Fragment, useEffect, useState } from 'react';
 import Analytics from './Analytics.jsx';
 import { downloadCsv, money } from './locale.js';
-import { Scale, LayoutDashboard, FolderOpen, Users, CalendarDays, Files, Receipt, Settings, Search, Plus, Eye, Send, Landmark, ClipboardList, FileText, Menu, X, CalendarCheck, Hourglass, Handshake, CalendarClock, Contact, PenLine, MessagesSquare, KeyRound, Sparkles, UserCog, LogOut, Trash2, Pencil, Save, Download } from 'lucide-react';
+import { Scale, LayoutDashboard, FolderOpen, Users, CalendarDays, Files, Receipt, Settings, Search, Plus, Eye, Send, Landmark, ClipboardList, FileText, Menu, X, CalendarCheck, Hourglass, Handshake, CalendarClock, Contact, PenLine, CreditCard, LifeBuoy, MessagesSquare, KeyRound, Sparkles, UserCog, LogOut, Trash2, Pencil, Save, Download } from 'lucide-react';
 
 export const initial={
   settings: [{ id: 'cabinet', nom: 'مكتب المحاماة' }], delais: [], consultations: [], rdv: [], pros: [],
@@ -30,7 +33,7 @@ export const initial={
   documents:[{id:'DOC-001',nom:'دعوى أداء.pdf',dossier:'DOS-2026-001',categorie:'Acte juridique',date:'2026-10-10'},{id:'DOC-002',nom:'عقد بيع.pdf',dossier:'DOS-2026-002',categorie:'Pièce justificative',date:'2026-09-18'},{id:'DOC-003',nom:'مذكرة الدفاع.pdf',dossier:'DOS-2026-003',categorie:'Conclusions',date:'2026-11-06'}],
   factures:[{id:'FAC-2026-001',client:'شركة الأطلس',dossier:'DOS-2026-001',montant:8500,paye:5000,date:'2026-10-15',echeance:'2026-11-01'},{id:'FAC-2026-002',client:'أحمد المنصوري',dossier:'DOS-2026-002',montant:6000,paye:6000,date:'2026-10-22'},{id:'FAC-2026-003',client:'فاطمة بنعلي',dossier:'DOS-2026-003',montant:4500,paye:1000,date:'2026-11-05',echeance:'2026-12-05'}]
 };
-const nav = [['dashboard', LayoutDashboard], ['agenda', CalendarCheck], ['clients', Users, t('مساحة العمل', 'Espace de travail')], ['dossiers', FolderOpen], ['consultations', Handshake], ['audiences', CalendarDays], ['delais', Hourglass], ['memos', PenLine], ['tasks', ClipboardList], ['rdv', CalendarClock], ['factures', Receipt], ['expenses', Receipt], ['documents', Files], ['templates', FileText], ['pros', Contact], ['courts', Landmark], ['messages', MessagesSquare, t('المكتب', 'Cabinet')], ['portal', KeyRound], ['assistant', Sparkles], ['team', UserCog], ['settings', Settings]];
+const nav = [['dashboard', LayoutDashboard], ['agenda', CalendarCheck], ['clients', Users, t('مساحة العمل', 'Espace de travail')], ['dossiers', FolderOpen], ['consultations', Handshake], ['audiences', CalendarDays], ['delais', Hourglass], ['memos', PenLine], ['tasks', ClipboardList], ['rdv', CalendarClock], ['factures', Receipt], ['expenses', Receipt], ['documents', Files], ['templates', FileText], ['pros', Contact], ['courts', Landmark], ['messages', MessagesSquare, t('المكتب', 'Cabinet')], ['portal', KeyRound], ['assistant', Sparkles], ['team', UserCog], ['billing', CreditCard], ['settings', Settings], ['help', LifeBuoy]];
 const fields={dossiers:[['objet','Intitulé du dossier'],['description','Description','textarea'],['client','Client','client'],['type','Type de dossier','select',['Civil','Pénal','Commercial','Social','Famille','Administratif','Autre']],['tribunal','Juridiction'],['responsable','Avocat responsable'],['reference','Référence tribunal'],['statut','Statut','select',['En cours','Audience prévue','En attente','Clôturé','Archivé']],['ouverture','Date d’ouverture','date'],['prochaine','Prochaine audience','date']],clients:[['nom','Nom / raison sociale'],['type','Type','select',['Personne physique','Personne morale']],['telephone','Téléphone'],['email','Adresse e-mail','email'],['ville','Ville']],audiences:[['dossier','Dossier','dossier'],['date','Date','date'],['heure','Heure','time'],['objet','Objet de l’audience'],['tribunal','Juridiction'],['statut','Statut','select',['Programmée','Reportée','Tenue','Annulée']]],documents:[['nom','Nom du document'],['dossier','Dossier','dossier'],['categorie','Catégorie','select',['Acte juridique','Pièce justificative','Conclusions','Correspondance','Autre']],['date','Date','date']],factures:[['client','Client','client'],['dossier','Dossier','dossier'],['montant','Montant (MAD)','number'],['paye','Montant réglé (MAD)','number'],['date','Date de facturation','date'],['echeance','Date d’échéance','date']]};
 const columns={dossiers:[['id','Référence'],['objet','Objet'],['client','Client'],['type','Nature'],['statut','Statut'],['prochaine','Prochaine audience']],clients:[['id','Référence'],['nom','Client'],['type','Type'],['telephone','Téléphone'],['ville','Ville']],audiences:[['date','Date'],['heure','Heure'],['dossier','Dossier'],['objet','Objet'],['statut','Statut']],documents:[['nom','Document'],['dossier','Dossier'],['categorie','Catégorie'],['date','Date']],factures:[['id','Facture'],['client','Client'],['montant','Montant'],['paye','Réglé'],['reste','Solde']]};
 const expenseCategories = ['رسوم التسجيل', 'أتعاب الخبير', 'الطابع القضائي', 'مصاريف التنقل', 'أخرى'];
@@ -63,7 +66,7 @@ for (const [key, keys] of Object.entries({
   audiences: ['date', 'heure', 'dossier', 'tribunal', 'hearingType', 'objet', 'statut'],
   factures: ['numero', 'client', 'montant', 'paye', 'reste', 'echeance', 'invoiceStatus'],
 })) columns[key] = keys.map(field => [field]);
-const titles = { agenda: t('جدول اليوم', 'Rôle du jour'), delais: t('الآجال القانونية', 'Délais légaux'), consultations: t('الاستشارات', 'Consultations'), rdv: t('المواعيد', 'Rendez-vous'), pros: t('المهنيون القضائيون', 'Professionnels judiciaires'), messages: t('الرسائل', 'Messagerie'), portal: t('فضاء الموكل', 'Espace client'), assistant: t('المساعد القانوني', 'Assistant juridique'), team: t('الفريق والصلاحيات', 'Équipe et droits'), dashboard: t('لوحة التحليلات'), dossiers: t('الملفات القضائية'), clients: t('الموكلون'), audiences: t('الجلسات'), documents: t('الوثائق'), factures: t('الأتعاب والفواتير'), settings: t('الإعدادات'), courts: t('سجل المحاكم'), memos: t('أجندة الكتابة', 'Agenda de rédaction'), tasks: t('متابعة المكتب'), expenses: t('مصاريف الملفات'), templates: t('قوالب المستندات') };
+const titles = { agenda: t('جدول اليوم', 'Rôle du jour'), delais: t('الآجال القانونية', 'Délais légaux'), consultations: t('الاستشارات', 'Consultations'), rdv: t('المواعيد', 'Rendez-vous'), pros: t('المهنيون القضائيون', 'Professionnels judiciaires'), messages: t('الرسائل', 'Messagerie'), portal: t('فضاء الموكل', 'Espace client'), assistant: t('المساعد القانوني', 'Assistant juridique'), team: t('الفريق والصلاحيات', 'Équipe et droits'), dashboard: t('لوحة التحليلات'), dossiers: t('الملفات القضائية'), clients: t('الموكلون'), audiences: t('الجلسات'), documents: t('الوثائق'), factures: t('الأتعاب والفواتير'), settings: t('الإعدادات'), courts: t('سجل المحاكم'), memos: t('أجندة الكتابة', 'Agenda de rédaction'), tasks: t('الإجراءات والمهام', 'Procédures et tâches'), billing: t('الاشتراك', 'Abonnement'), help: t('المساعدة', 'Aide'), expenses: t('مصاريف الملفات'), templates: t('قوالب المستندات') };
 const fieldLabels = {
   metier: t('المهنة', 'Profession'), lieu: t('المكان', 'Lieu'),
   adverse: t('الطرف الخصم (افصل الأسماء بفاصلة)', 'Partie adverse (noms séparés par une virgule)'), avocatAdverse: t('محامي الخصم', 'Avocat adverse'), degre: t('الدرجة', 'Degré'), ice: 'ICE', voie: t('نوع الأجل', 'Recours'),
@@ -290,6 +293,20 @@ export default function App({ source, session, storage, onLogout }) {
     setToast(t('تم الحفظ.'));
   }
 
+  function importCases(cases) {
+    setData(previous => {
+      const clients = new Map(previous.clients.map(row => [row.nom.trim(), row]));
+      const dossiers = [...previous.dossiers];
+      for (const row of cases) {
+        const nom = row.client.trim();
+        if (!clients.has(nom)) clients.set(nom, { id: 'CLI-' + crypto.randomUUID(), nom, type: 'Personne physique', telephone: row.telephone, dateCreation: today });
+        dossiers.unshift({ id: nextCase(dossiers, today.slice(0, 4)), objet: row.objet, client: nom, type: 'Autre', statut: 'En cours', ouverture: today, reference: row.reference, tribunal: row.tribunal, adverse: row.adverse, responsable: row.responsable, description: row.description });
+      }
+      return { ...previous, clients: [...clients.values()], dossiers };
+    });
+    setToast(t('تم الاستيراد.', 'Importé.'));
+  }
+
   async function fetchAttachment(row, kind = page) {
     try {
       if (!await storage.get(kind, row.id, row.fileName)) setToast(t('المرفق غير متاح في هذا المتصفح.'));
@@ -347,7 +364,7 @@ export default function App({ source, session, storage, onLogout }) {
   const currentClient = page === 'clients' && data.clients.find(row => row.id === clientId);
   const openResult = (kind, row) => kind === 'dossiers' ? openCase(row.id) : kind === 'clients' ? openClient(row.id) : can(kind, 2) ? start(kind, row) : navigate(kind);
   const currentCase = page === 'dossiers' && data.dossiers.find(row => row.id === caseId);
-  const visible = id => id === 'team' ? !session || user.role === 'admin' : id === 'agenda' || id === 'dashboard' ? can('dossiers', 1) : ['settings'].includes(id) || can(id, 1);
+  const visible = id => id === 'team' ? !session || user.role === 'admin' : id === 'agenda' || id === 'dashboard' ? can('dossiers', 1) : id === 'billing' ? Boolean(session && user.role === 'admin' && (session.operator || session.subscription.until !== null)) : ['settings', 'help'].includes(id) || can(id, 1);
   const deadline = modal === 'delais' && computeDeadline(form, data.dossiers.find(row => row.id === form.dossier)?.type);
   const conflicts = modal === 'clients' ? findConflicts(data, { client: form.nom }) : modal === 'dossiers' ? findConflicts(data, { client: form.client, adverse: form.adverse, dossierId: form.id }) : [];
   const alerts = reminders(data, today);
@@ -399,12 +416,15 @@ export default function App({ source, session, storage, onLogout }) {
           <button className="link" lang={lang === 'fr' ? 'ar' : 'fr'} onClick={() => setLanguage(lang === 'fr' ? 'ar' : 'fr')}>{lang === 'fr' ? 'العربية' : 'Français'}</button>
           {session ? pending && <span className="demo-label" role="status">{t('جارٍ الحفظ…', 'Enregistrement…')}</span> : <span className="demo-label">{t('وضع تجريبي')}</span>}</div>
       </header>
+      {session?.subscription.until && (session.subscription.trial || session.subscription.expired) && <div className="presence trial"><span>{session.subscription.expired ? t('انتهى الاشتراك: البيانات للاطلاع فقط.', 'L’abonnement est terminé : les données sont en lecture seule.') : t('التجربة المجانية إلى غاية ', 'Essai gratuit jusqu’au ') + new Date(session.subscription.until).toLocaleDateString(locale)}</span>{user.role === 'admin' && <button className="link" onClick={() => navigate('billing')}>{t('عرض الباقات', 'Voir les forfaits')}</button>}</div>}
       {session && online.length > 0 && <div className="presence"><i/>{plural(online.length, 'متصل', 'connecté', 'connectés')}{online.slice(0, 6).map(row => <span className="mini-avatar" key={row.id} title={row.name}>{row.name.trim()[0]}</span>)}
         {user.role === 'admin' && <button className="link" onClick={() => navigate('team')}>{t('عرض نشاط الفريق', 'Activité de l’équipe')}</button>}</div>}
       {!visible(page) ? <div className="content"><p className="empty">{t('لا تملك الصلاحية لهذه الصفحة.', 'Vos droits ne donnent pas accès à cette page.')}</p></div>
         : page === 'agenda' ? <Agenda data={data} firm={firm.nom} onOpen={openResult} onCase={openCase}/>
         : currentCase ? <CaseView key={currentCase.id} dossier={currentCase} data={data} session={session} can={can} firm={firm.nom} notify={setToast} onBack={() => setCaseId(null)} onEdit={() => start('dossiers', currentCase)}
           onAdd={(kind, preset) => start(kind, null, preset)} onOpen={start} onDownload={(kind, row) => fetchAttachment(row, kind)}
+          onTasks={rows => { setData(previous => ({ ...previous, tasks: [...rows, ...previous.tasks] })); setToast(t('تم الحفظ.')); }}
+          onImport={(etapes, audiences) => { setData(previous => syncHearings({ ...previous, audiences: [...audiences, ...previous.audiences], dossiers: previous.dossiers.map(row => row.id === currentCase.id ? { ...row, mahakimCheck: today, etapes: [...(row.etapes || []), ...etapes] } : row) }, currentCase.id)); setToast(t('تم الاستيراد.', 'Importé.')); }}
           onUpdate={next => setData(previous => ({ ...previous, dossiers: previous.dossiers.map(row => row.id === next.id ? next : row) }))}/>
         : currentClient ? <ClientView key={currentClient.id} client={currentClient} data={data} can={can} onBack={() => setClientId(null)} onEdit={() => start('clients', currentClient)}
           onAdd={(kind, preset) => start(kind, null, preset)} onOpen={start} onCase={openCase} onDownload={(kind, row) => fetchAttachment(row, kind)}/>
@@ -412,6 +432,7 @@ export default function App({ source, session, storage, onLogout }) {
           {!session ? <p className="panel empty">{t('هذه الوظيفة تحتاج إلى تشغيل خادم المكتب. راجع ملف README.', 'Cette fonction demande le serveur du cabinet. Voir le fichier README pour le lancer.')}</p>
             : page === 'messages' ? <MessagesPage data={data} user={user} canWrite={can('messages', 2)}/> : page === 'portal' ? <PortalAdmin clients={data.clients} canWrite={can('portal', 2)} notify={setToast}/>
             : page === 'assistant' ? <Assistant enabled={session.ai}/> : <Team user={user} notify={setToast}/>}</div>
+        : page === 'help' || page === 'billing' ? <div className="content"><div className="page-heading"><h1>{titles[page]}</h1></div>{page === 'help' ? <Help support={session?.support}/> : <Billing notify={setToast}/>}</div>
         : page === 'dashboard' ? <Analytics data={data} navigate={navigate}/>
         : page === 'templates' ? <Templates rows={data.templates} cases={data.dossiers} clients={data.clients} readOnly={!can('templates', 2)}
           onChange={update => setData(previous => ({ ...previous, templates: update(previous.templates) }))}/>
@@ -441,6 +462,8 @@ export default function App({ source, session, storage, onLogout }) {
             const link = document.createElement('a'); link.href = url; link.download = `avocium-${today}.json`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
           }}>{t('تنزيل نسخة من البيانات', 'Télécharger une copie des données')}</button>
           {session && <button className="outline" onClick={() => setPasswordOpen(true)}>{t('تغيير كلمة المرور', 'Changer mon mot de passe')}</button>}</div>
+          {session && <TwoFactor user={user} notify={setToast}/>}
+          {can('dossiers', 2) && can('clients', 2) && <CaseImport data={data} onImport={importCases}/>}
           {!session && <button className="danger" onClick={() => {
             if (window.confirm(t('هل تريد استعادة بيانات العرض التجريبي؟ ستُحذف تعديلاتك المحلية.'))) {
               setData(initial);

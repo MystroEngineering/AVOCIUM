@@ -1,0 +1,9 @@
+import { t } from './i18n.js';
+// Listes de départ, à adapter par le cabinet : [arabe, français, jours après le début].
+export const procedures = [
+  ['recouvrement', t('استخلاص دين', 'Recouvrement de créance'), [['جمع الوثائق وسند الدين', 'Réunir le titre de créance et les pièces', 2], ['توجيه إنذار بالأداء', 'Envoyer la mise en demeure', 5], ['تحرير المقال', 'Rédiger la requête', 15], ['أداء الرسوم القضائية وإيداع المقال', 'Payer les taxes judiciaires et déposer', 18], ['تتبع التبليغ وتعيين الجلسة', 'Suivre la notification et la date d’audience', 30]]],
+  ['appel', t('الطعن بالاستئناف', 'Appel d’un jugement'), [['الحصول على نسخة الحكم وشهادة التبليغ', 'Obtenir la copie du jugement et la preuve de notification', 1], ['تسجيل أجل الاستئناف والتحقق منه', 'Enregistrer et vérifier le délai d’appel', 1], ['استشارة الموكل وأخذ موافقته', 'Consulter le client et obtenir son accord', 3], ['تحرير مقال الاستئناف', 'Rédiger la requête d’appel', 10], ['إيداع الاستئناف وأداء الرسوم', 'Déposer l’appel et payer les taxes', 14]]],
+  ['famille', t('ملف أسري', 'Dossier de famille'), [['رسم الزواج والحالة المدنية', 'Acte de mariage et état civil', 2], ['وثائق الدخل والنفقة', 'Justificatifs de revenus et de charges', 5], ['تحرير المقال', 'Rédiger la requête', 10], ['تحضير جلسة الصلح مع الموكل', 'Préparer la conciliation avec le client', 25]]],
+  ['social', t('نزاع شغل', 'Conflit du travail'), [['عقد الشغل وأوراق الأداء', 'Contrat de travail et bulletins de paie', 2], ['احتساب التعويضات', 'Calculer les indemnités', 5], ['محاولة الصلح', 'Tenter une conciliation', 10], ['تحرير المقال وإيداعه', 'Rédiger et déposer la requête', 20]]],
+  ['execution', t('تنفيذ حكم', 'Exécution d’un jugement'), [['النسخة التنفيذية وشهادة عدم الطعن', 'Grosse exécutoire et certificat de non-recours', 3], ['إيداع طلب التنفيذ', 'Déposer la demande d’exécution', 7], ['تكليف مفوض قضائي', 'Mandater un huissier', 10], ['تتبع محضر التنفيذ', 'Suivre le procès-verbal d’exécution', 30]]],
+];

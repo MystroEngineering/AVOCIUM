@@ -28,7 +28,7 @@ export function Team({ user, notify }) {
     catch (problem) { setError(problem.message); }
   }
   return <><section className="panel docket"><button className="primary" onClick={() => { setError(''); setForm({ name: '', email: '', password: '', role: 'avocat', perms: presets.avocat, active: true }); }}><Plus size={16}/> {t('عضو جديد', 'Nouveau membre')}</button>
-    {rows.map(row => <article className="due-row" key={row.id}><b>{row.name}</b><small><bdi>{row.email}</bdi> · {roleNames[row.role]}{!row.active && ' · ' + t('موقوف', 'Accès suspendu')}</small>
+    {rows.map(row => <article className="due-row" key={row.id}><b>{row.name}</b><small><bdi>{row.email}</bdi> · {roleNames[row.role]}{row.twoFactor && ' · ' + t('تحقق بخطوتين', 'double authentification')}{!row.active && ' · ' + t('موقوف', 'Accès suspendu')}</small>
       <button className="icon-button" aria-label={t('تعديل') + ' ' + row.name} onClick={() => { setError(''); setForm({ ...row, password: '' }); }}><Pencil size={16}/></button></article>)}
     {error && !form && <p className="form-error" role="alert">{error}</p>}</section>
     <section className="panel docket"><details><summary>{t('سجل العمليات', 'Journal des actions')}</summary><div className="table-wrap"><table><tbody>{history.rows.map(row => <tr key={row.id}><td>{new Date(row.at).toLocaleString(locale)}</td><td>{row.actor}</td><td><bdi>{row.action}</bdi></td><td><bdi>{row.target}</bdi></td></tr>)}</tbody></table></div></details></section>
@@ -39,6 +39,7 @@ export function Team({ user, notify }) {
         <label><span>{form.id ? t('كلمة مرور جديدة (اختياري)', 'Nouveau mot de passe (facultatif)') : t('كلمة مرور مؤقتة', 'Mot de passe provisoire')}</span><input required={!form.id} minLength={10} type="password" autoComplete="new-password" value={form.password} onChange={event => set('password', event.target.value)}/></label>
         <label><span>{t('الصفة', 'Fonction')}</span><select disabled={form.id === user.id} value={form.role} onChange={event => setForm(previous => ({ ...previous, role: event.target.value, perms: presets[event.target.value] }))}>{Object.entries(roleNames).map(([key, name]) => <option key={key} value={key}>{name}</option>)}</select></label>
         {form.role !== 'admin' && modules.map(name => <label key={name}><span>{moduleNames[name]}</span><select value={form.perms[name] || 0} onChange={event => set('perms', { ...form.perms, [name]: Number(event.target.value) })}>{levels.map((label, index) => <option key={index} value={index}>{label}</option>)}</select></label>)}
+        {form.id && form.id !== user.id && form.twoFactor && <label className="check"><input type="checkbox" checked={Boolean(form.reset2fa)} onChange={event => set('reset2fa', event.target.checked)}/><span>{t('إلغاء التحقق بخطوتين (هاتف ضائع)', 'Retirer la double authentification (téléphone perdu)')}</span></label>}
         {form.id && form.id !== user.id && <label className="check"><input type="checkbox" checked={form.active} onChange={event => set('active', event.target.checked)}/><span>{t('الحساب مفعّل', 'Accès actif')}</span></label>}</div>
       {error && <p className="form-error" role="alert">{error}</p>}<div className="modal-actions"><button type="button" className="outline" onClick={() => setForm(null)}>{t('إلغاء')}</button><button className="primary">{t('حفظ')}</button></div></form></div>}</>;
 }

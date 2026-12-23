@@ -5,6 +5,7 @@ import { promisify } from 'node:util';
 import { kinds, level, moduleOf, modules, presets } from '../src/permissions.js';
 import { templateSeeds } from '../src/templates.js';
 import { askAssistant } from './assistant.mjs';
+import { base32, checkTotp, openVault } from './vault.mjs';
 
 const derive = promisify(scrypt);
 const DAY = 86_400_000;
@@ -52,7 +53,8 @@ async function readJson(req) {
 }
 
 export function createApi(store, options) {
-  const { dir, openSignup = false, secure = false, trustProxy = false, ai } = options;
+  const { dir, openSignup = false, secure = false, trustProxy = false, ai, appKey, plans = [], bank = '', support = '' } = options;
+  const vault = openVault(dir, appKey);
   const dummyHash = hashSecret(randomUUID());
   const attempts = new Map();
   const presence = new Map(); // dernière activité de chaque membre, en mémoire
@@ -82,7 +84,18 @@ export function createApi(store, options) {
     const row = id && store.get('SELECT * FROM users WHERE id=? AND active=1', id);
     return row && { ...row, perms: JSON.parse(row.perms) };
   }
-  const publicUser = user => ({ id: user.id, name: user.name, email: user.email, role: user.role, perms: user.perms, active: Boolean(user.active) });
+  // Abonnement : le premier cabinet inscrit exploite la plateforme et n'a pas d'échéance.
+  const operatorFirm = () => store.get('SELECT id FROM firms ORDER BY rowid LIMIT 1')?.id;
+  const isOperator = user => user.role === 'admin' && user.firm === operatorFirm();
+  function subscription(firm) {
+    const row = store.get('SELECT plan,until,trial FROM firms WHERE id=?', firm);
+    const plan = plans.find(item => item.id === row.plan) || null;
+    return { plan: plan?.id || null, until: row.until, trial: Boolean(row.trial), expired: row.until !== null && row.until < Date.now(), seats: row.until === null || !plan ? null : plan.seats, ai: row.until === null || !plan ? ai?.quota || 0 : plan.ai };
+  }
+  const requireActive = firm => { if (subscription(firm).expired) deny(402, 'expired'); };
+  const members = firm => store.get('SELECT COUNT(*) AS count FROM users WHERE firm=? AND active=1', firm).count;
+  const requireSeat = firm => { const { seats } = subscription(firm); if (seats !== null && members(firm) >= seats) deny(409, 'seats'); };
+  const publicUser = user => ({ twoFactor: Boolean(user.totp), id: user.id, name: user.name, email: user.email, role: user.role, perms: user.perms, active: Boolean(user.active) });
   const need = (user, module, wanted) => { if (level(user, module) < wanted) deny(403, 'forbidden'); };
   const audit = (firm, actor, action, target) => store.run('INSERT INTO audit(firm,actor,action,target,at) VALUES(?,?,?,?,?)', firm, actor, action, target, now());
   const bump = firm => store.run('UPDATE firms SET rev=rev+1 WHERE id=?', firm);
@@ -100,8 +113,8 @@ export function createApi(store, options) {
 
   function sessionInfo(user) {
     const setup = !store.get('SELECT 1 FROM firms LIMIT 1');
-    if (!user) return { setup, signup: setup || openSignup };
-    return { user: publicUser(user), firm: store.get('SELECT id,name FROM firms WHERE id=?', user.firm), ai: Boolean(ai?.key) };
+    if (!user) return { setup, signup: setup || openSignup, plans: openSignup ? plans : [], support };
+    return { user: publicUser(user), firm: store.get('SELECT id,name FROM firms WHERE id=?', user.firm), ai: Boolean(ai?.key), support, subscription: subscription(user.firm), operator: isOperator(user) && openSignup };
   }
 
   async function register(body) {
@@ -112,7 +125,8 @@ export function createApi(store, options) {
     const firmName = text(body.firm);
     store.transaction(() => {
       if (!openSignup && store.get('SELECT 1 FROM firms LIMIT 1')) deny(403, 'signup_closed');
-      store.run('INSERT INTO firms VALUES(?,?,0,?)', firm, firmName, now());
+      const first = !store.get('SELECT 1 FROM firms LIMIT 1');
+      store.run('INSERT INTO firms(id,name,created,plan,until,trial) VALUES(?,?,?,?,?,?)', firm, firmName, now(), first ? null : plans.at(-1)?.id || null, first ? null : Date.now() + 14 * DAY, first ? 0 : 1);
       insertUser(firm, user);
       write(firm, 'settings', { id: 'cabinet', nom: firmName }, 1);
       for (const template of templateSeeds) write(firm, 'templates', template, 1);
@@ -139,7 +153,7 @@ export function createApi(store, options) {
   }
   function insertUser(firm, user) {
     if (store.get('SELECT 1 FROM users WHERE email=?', user.email)) deny(409, 'email_used');
-    store.run('INSERT INTO users VALUES(?,?,?,?,?,?,?,1)', user.id, firm, user.email, user.name, user.role, JSON.stringify(user.perms), user.hash);
+    store.run('INSERT INTO users(id,firm,email,name,role,perms,hash) VALUES(?,?,?,?,?,?,?)', user.id, firm, user.email, user.name, user.role, JSON.stringify(user.perms), user.hash);
   }
 
   // Règles que l'interface applique aussi, mais que le serveur doit garantir.
@@ -204,7 +218,7 @@ export function createApi(store, options) {
   async function saveFile(firm, kind, id, name, data) {
     if (!data.length) deny(400, 'empty');
     const path = randomUUID();
-    await writeFile(join(dir, 'files', path), data, { mode: 0o600 });
+    await writeFile(join(dir, 'files', path), vault.seal(data), { mode: 0o600 });
     const old = store.get('SELECT path FROM files WHERE firm=? AND kind=? AND record=?', firm, kind, id);
     store.run('INSERT INTO files VALUES(?,?,?,?,?,?,?) ON CONFLICT(firm,kind,record) DO UPDATE SET path=excluded.path,name=excluded.name,size=excluded.size,sha256=excluded.sha256',
       firm, kind, id, path, name, data.length, sha(data));
@@ -213,7 +227,10 @@ export function createApi(store, options) {
   async function sendFile(res, firm, kind, id) {
     const file = store.get('SELECT * FROM files WHERE firm=? AND kind=? AND record=?', firm, kind, id);
     if (!file) deny(404, 'not_found');
-    const data = await readFile(join(dir, 'files', file.path));
+    await sendData(res, file);
+  }
+  async function sendData(res, file) {
+    const data = vault.open(await readFile(join(dir, 'files', file.path)));
     res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': data.length, 'Cache-Control': 'no-store',
       'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(file.name).replace(/['()*]/g, char => '%' + char.charCodeAt(0).toString(16))}` });
     res.end(data);
@@ -251,6 +268,82 @@ export function createApi(store, options) {
     return { ...context, document: find(context.portal.firm, 'documents', id) };
   };
 
+  /** Vérifie un code d'application ou un code de secours, chacun utilisable une seule fois. */
+  function useSecondFactor(user, sent) {
+    const step = checkTotp(vault.open(Buffer.from(user.totp)), sent, user.totp_last);
+    if (step && store.run('UPDATE users SET totp_last=? WHERE id=? AND totp_last<?', step, user.id, step).changes) return;
+    const codes = JSON.parse(user.recovery), used = sha(String(sent).replace(/[\s-]/g, '').toUpperCase());
+    if (!codes.includes(used)) deny(401, 'bad_code');
+    store.run('UPDATE users SET recovery=? WHERE id=?', JSON.stringify(codes.filter(code => code !== used)), user.id);
+  }
+
+  async function secondFactor(req, user, action) {
+    const body = await readJson(req);
+    throttle('2fa:' + user.id);
+    if (action === 'setup') {
+      if (user.totp) deny(409, 'invalid');
+      const secret = randomBytes(20);
+      store.run('UPDATE users SET pending=? WHERE id=?', vault.seal(secret), user.id);
+      const code = base32(secret);
+      return { secret: code, uri: `otpauth://totp/AVOCIUM:${encodeURIComponent(user.email)}?secret=${code}&issuer=AVOCIUM` };
+    }
+    if (action === 'enable') {
+      if (!user.pending || user.totp) deny(409, 'invalid');
+      const step = checkTotp(vault.open(Buffer.from(user.pending)), body.code);
+      if (!step) deny(401, 'bad_code');
+      const codes = Array.from({ length: 8 }, () => base32(randomBytes(10)).slice(0, 10));
+      store.run('UPDATE users SET totp=pending, pending=NULL, totp_last=?, recovery=? WHERE id=?', step, JSON.stringify(codes.map(sha)), user.id);
+      audit(user.firm, user.id, '2fa_enable', user.id);
+      return { codes };
+    }
+    if (action !== 'disable') deny(404, 'not_found');
+    if (!await checkSecret(body.password, user.hash)) deny(401, 'bad_login');
+    store.run("UPDATE users SET totp=NULL, pending=NULL, recovery='[]' WHERE id=?", user.id);
+    audit(user.firm, user.id, '2fa_disable', user.id);
+    return { ok: true };
+  }
+
+  async function billing(req, res, url, user, path) {
+    if (user.role !== 'admin') deny(403, 'forbidden');
+    const operator = isOperator(user);
+    const columns = 'p.id,p.plan,p.months,p.amount,p.reference,p.status,p.name,p.at,f.name AS firm';
+    if (req.method === 'GET' && !path[1]) return { ...subscription(user.firm), used: members(user.firm), plans, bank, support, operator,
+      payments: store.all(`SELECT ${columns} FROM payments p JOIN firms f ON f.id=p.firm WHERE p.firm=? ORDER BY p.at DESC`, user.firm),
+      queue: operator ? store.all(`SELECT ${columns} FROM payments p JOIN firms f ON f.id=p.firm WHERE p.status='pending' ORDER BY p.at`) : [] };
+    if (req.method === 'PUT') {
+      if (subscription(user.firm).until === null) deny(409, 'invalid');
+      const plan = plans.find(item => item.id === url.searchParams.get('plan')) || deny(400, 'invalid');
+      const months = Number(url.searchParams.get('months')), amount = Number(url.searchParams.get('amount'));
+      if (![1, 12].includes(months) || !(amount > 0) || amount > 1e7) deny(400, 'invalid');
+      if (members(user.firm) > plan.seats) deny(409, 'too_many_users');
+      if (store.get("SELECT COUNT(*) AS count FROM payments WHERE firm=? AND status='pending'", user.firm).count >= 3) deny(429, 'too_many');
+      const reference = text(url.searchParams.get('reference') || ''), name = fileName(url);
+      const data = await readBody(req, MAX_FILE);
+      if (!data.length) deny(400, 'empty');
+      const stored = randomUUID();
+      await writeFile(join(dir, 'files', stored), vault.seal(data), { mode: 0o600 });
+      store.run("INSERT INTO payments VALUES(?,?,?,?,?,?,'pending',?,?,?)", randomUUID(), user.firm, plan.id, months, amount, reference, stored, name, now());
+      audit(user.firm, user.id, 'payment_declare', plan.id);
+      return { ok: true };
+    }
+    const payment = store.get('SELECT * FROM payments WHERE id=?', path[1] || '');
+    if (!payment || (!operator && payment.firm !== user.firm)) deny(404, 'not_found');
+    if (req.method === 'GET' && path[2] === 'proof') { await sendData(res, payment); return null; }
+    if (req.method !== 'POST' || !operator) deny(403, 'forbidden');
+    const { accept } = await readJson(req);
+    store.transaction(() => {
+      if (!store.run("UPDATE payments SET status=? WHERE id=? AND status='pending'", accept === true ? 'accepted' : 'refused', payment.id).changes) deny(409, 'invalid');
+      if (accept === true) {
+        const current = store.get('SELECT until FROM firms WHERE id=?', payment.firm).until;
+        const end = new Date(Math.max(Date.now(), current || 0));
+        end.setUTCMonth(end.getUTCMonth() + payment.months);
+        store.run('UPDATE firms SET plan=?, until=?, trial=0 WHERE id=?', payment.plan, end.getTime(), payment.firm);
+      }
+      audit(user.firm, user.id, accept === true ? 'payment_accept' : 'payment_refuse', payment.id);
+    });
+    return { ok: true };
+  }
+
   async function route(req, res, url) {
     const path = url.pathname.slice(5).split('/').map(decodeURIComponent);
     const key = req.method + ' ' + path[0];
@@ -269,6 +362,10 @@ export function createApi(store, options) {
       const user = store.get('SELECT * FROM users WHERE email=? AND active=1', email);
       const valid = await checkSecret(body.password, user?.hash || await dummyHash);
       if (!user || !valid) deny(401, 'bad_login');
+      if (user.totp) {
+        if (!body.otp) return { otp: true };
+        useSecondFactor(user, body.otp);
+      }
       setSession(res, 'user', user.id, 7 * DAY);
       return { ok: true };
     }
@@ -284,6 +381,9 @@ export function createApi(store, options) {
 
     const user = currentUser(req) || deny(401, 'login');
 
+    if (path[0] === 'billing') return billing(req, res, url, user, path);
+    if (key === 'POST 2fa') return secondFactor(req, user, path[1]);
+
     if (key === 'GET data') {
       presence.set(user.id, Date.now());
       const online = store.all('SELECT id,name FROM users WHERE firm=? AND active=1 ORDER BY name', user.firm).filter(row => presence.get(row.id) > Date.now() - 45_000);
@@ -294,6 +394,7 @@ export function createApi(store, options) {
       return { stamp, lastMessage, online, data: Object.fromEntries(kinds.map(kind => [kind, level(user, moduleOf[kind]) ? list(user.firm, kind) : []])) };
     }
     if (key === 'POST data') {
+      requireActive(user.firm);
       const { ops } = await readJson(req);
       if (!Array.isArray(ops) || ops.length > 500) deny(400, 'invalid');
       const orphans = [];
@@ -317,6 +418,7 @@ export function createApi(store, options) {
       }
       if (req.method !== 'PUT') deny(405, 'invalid');
       need(user, moduleOf[kind], 2);
+      requireActive(user.firm);
       const data = await readBody(req, MAX_FILE);
       if (kind === 'documents' && find(user.firm, kind, id)?.signature) deny(409, 'signed');
       await saveFile(user.firm, kind, id, fileName(url), data);
@@ -330,6 +432,7 @@ export function createApi(store, options) {
         return store.all('SELECT id,user,author,body,at FROM messages WHERE firm=? AND dossier=? ORDER BY id DESC LIMIT 200', user.firm, dossier).reverse();
       }
       need(user, 'messages', 2);
+      requireActive(user.firm);
       const body = text((await readJson(req)).body, 5000);
       store.run('INSERT INTO messages(firm,dossier,user,author,body,at) VALUES(?,?,?,?,?,?)', user.firm, dossier, user.id, user.name, body, now());
       return { ok: true };
@@ -349,12 +452,15 @@ export function createApi(store, options) {
       const body = await readJson(req);
       if (req.method === 'POST') {
         const created = await buildUser(body);
-        store.transaction(() => { insertUser(user.firm, created); audit(user.firm, user.id, 'user_create', created.id); });
+        requireActive(user.firm);
+        store.transaction(() => { requireSeat(user.firm); insertUser(user.firm, created); audit(user.firm, user.id, 'user_create', created.id); });
         return { id: created.id };
       }
       const target = store.get('SELECT * FROM users WHERE firm=? AND id=?', user.firm, path[1] || '') || deny(404, 'not_found');
       const next = permissions(body);
       if (target.id === user.id && (next.role !== 'admin' || body.active === false)) deny(409, 'self');
+      if (!target.active && body.active !== false) requireSeat(user.firm);
+      if (body.reset2fa === true && target.id !== user.id) store.run("UPDATE users SET totp=NULL, pending=NULL, recovery='[]' WHERE id=?", target.id);
       const hash = body.password ? await hashSecret(password(body.password)) : target.hash;
       store.run('UPDATE users SET name=?,role=?,perms=?,active=?,hash=? WHERE id=?', text(body.name), next.role, JSON.stringify(next.perms), body.active === false ? 0 : 1, hash, target.id);
       if (body.active === false || (body.password && target.id !== user.id)) store.run("DELETE FROM sessions WHERE kind='user' AND subject=?", target.id);
@@ -373,6 +479,7 @@ export function createApi(store, options) {
         store.run('UPDATE portals SET revoked=1 WHERE firm=? AND id=?', user.firm, path[1] || '');
         return { ok: true };
       }
+      requireActive(user.firm);
       const { client } = await readJson(req);
       if (!find(user.firm, 'clients', String(client))) deny(404, 'not_found');
       const id = randomUUID(), token = randomBytes(24).toString('base64url'), code = String(randomInt(1_000_000)).padStart(6, '0');
@@ -387,12 +494,15 @@ export function createApi(store, options) {
     if (key === 'POST assistant') {
       need(user, 'assistant', 1);
       if (!ai?.key) deny(503, 'ai_off');
+      requireActive(user.firm);
+      const quota = subscription(user.firm).ai;
+      if (!quota) deny(403, 'ai_plan');
       const body = await readJson(req);
       const month = now().slice(0, 7);
       const used = store.get('SELECT count FROM ai_usage WHERE firm=? AND month=?', user.firm, month)?.count || 0;
-      if (used >= ai.quota) deny(429, 'ai_quota');
+      if (used >= quota) deny(429, 'ai_quota');
       store.run('INSERT INTO ai_usage VALUES(?,?,1) ON CONFLICT(firm,month) DO UPDATE SET count=count+1', user.firm, month);
-      try { return { text: await askAssistant(ai, body), left: ai.quota - used - 1 }; }
+      try { return { text: await askAssistant(ai, body), left: quota - used - 1 }; }
       catch (error) {
         store.run('UPDATE ai_usage SET count=count-1 WHERE firm=? AND month=?', user.firm, month);
         if (error.message === 'invalid') deny(400, 'invalid');
@@ -425,6 +535,7 @@ export function createApi(store, options) {
     if (req.method === 'PUT' && path[0] === 'files') {
       const context = portalOf(req);
       const { portal } = context;
+      requireActive(portal.firm);
       const dossier = url.searchParams.get('dossier') || '';
       if (!portalView(context).dossiers.some(row => row.id === dossier)) deny(404, 'not_found');
       const name = fileName(url);
@@ -440,6 +551,7 @@ export function createApi(store, options) {
     if (req.method === 'POST' && path[0] === 'sign') {
       const body = await readJson(req);
       const { portal, client, document } = sharedDocument(req, path[1]);
+      requireActive(portal.firm);
       const file = store.get("SELECT sha256 FROM files WHERE firm=? AND kind='documents' AND record=?", portal.firm, document.id);
       if (!document.aSigner || document.signature || !file || body.consent !== true) deny(409, 'cannot_sign');
       const signature = { nom: text(body.name), client: client.nom, at: now(), sha256: file.sha256, ip: address(req), agent: String(req.headers['user-agent'] || '').slice(0, 300) };

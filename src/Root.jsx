@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import App, { initial } from './App.jsx';
 import Login, { Frame } from './Login.jsx';
 import Portal from './Portal.jsx';
+import Landing from './Landing.jsx';
 import { api, download } from './api.js';
 import { archiveFile, downloadAttachment } from './office.js';
 import { useServerData } from './sync.js';
@@ -35,6 +36,7 @@ function ServerApp({ session, first, onLogout, onExpired }) {
 }
 export default function Root() {
   const [state, setState] = useState({ mode: 'loading' });
+  const [entering, setEntering] = useState(null);
   const connect = useCallback(async () => {
     try {
       const session = await api('session');
@@ -51,7 +53,8 @@ export default function Root() {
   const logout = () => api('logout', { method: 'POST', body: {} }).finally(connect);
   if (client) return <Portal/>;
   if (state.mode === 'local') return <LocalApp/>;
-  if (state.mode === 'login') return <Login key={String(state.session.setup)} {...state.session} onDone={connect}/>;
+  if (state.mode === 'login' && state.session.signup && !state.session.setup && entering === null) return <Landing {...state.session} onEnter={setEntering}/>;
+  if (state.mode === 'login') return <Login creating={entering} key={String(state.session.setup)} {...state.session} onDone={connect}/>;
   if (state.mode === 'server') return <ServerApp key={state.session.user.id} session={state.session} first={state.first} onLogout={logout} onExpired={connect}/>;
   return <Frame>{state.mode === 'error' ? <div className="panel gate-card"><p role="alert">{state.message}</p><button className="primary" onClick={connect}>{t('إعادة المحاولة', 'Réessayer')}</button></div> : <p role="status">{t('جارٍ التحميل…', 'Chargement…')}</p>}</Frame>;
 }
