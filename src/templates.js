@@ -14,9 +14,11 @@ export const templateSeeds = [
   } },
   { id: 'tpl-contract', nom: 'مشروع عقد خدمات', type: types[1], pricing: '', content: {
     ar: 'مشروع عقد خدمات\nبتاريخ {{date}}\nالطرف الأول: {{client.name}}\nموضوع العقد: {{scope}}',
+    fr: 'Projet de contrat de prestation de services\nLe {{date}}\nPremière partie : {{client.name}}\nObjet du contrat : {{scope}}',
   } },
   { id: 'tpl-letter', nom: 'مراسلة لتحديث ملف', type: types[2], pricing: '', content: {
     ar: 'إلى {{client.name}}\nالموضوع: متابعة الملف {{case.reference}}\nالمحكمة: {{court.name}}\n{{scope}}\nالمحامي: {{attorney.name}}',
+    fr: 'À {{client.name}}\nObjet : suivi du dossier {{case.reference}}\nJuridiction : {{court.name}}\n{{scope}}\nAvocat : {{attorney.name}}',
   } },
 ];
 

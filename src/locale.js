@@ -1,4 +1,6 @@
-export const money = value => `${Number(value || 0).toLocaleString('ar-MA')} د.م.`;
+import { lang, locale } from './i18n.js';
+
+export const money = value => `${Number(value || 0).toLocaleString(locale)} ${lang === 'fr' ? 'DH' : 'د.م.'}`;
 
 export function downloadCsv(filename, rows) {
   const quote = value => {

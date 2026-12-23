@@ -1,0 +1,1 @@
+{"name":"AVOCIUM","short_name":"AVOCIUM","description":"Gestion de cabinet d’avocat","start_url":"/","display":"standalone","background_color":"#f6f8fc","theme_color":"#101c33","icons":[{"src":"/icon-192.png","sizes":"192x192","type":"image/png"},{"src":"/icon-512.png","sizes":"512x512","type":"image/png","purpose":"any maskable"}]}

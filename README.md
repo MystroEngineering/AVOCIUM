@@ -1,62 +1,60 @@
-# AVOCIUM — Application React de gestion d'un cabinet d'avocat
+# AVOCIUM — Gestion d’un cabinet d’avocat au Maroc
 
-Prototype de logiciel de gestion juridique pour un cabinet au Maroc.
+Application web en arabe et en français, avec un serveur pour l’équipe et les clients du cabinet.
 
-## Fonctionnalités disponibles
+## Fonctionnalités
 
-- Frais liés aux dossiers, avec totaux filtrés, vues tableau/cartes, impression, export CSV et préparation d’un courriel.
-- Modèles de contrats, d’honoraires et de correspondance en arabe, français ou anglais, avec variables issues du dossier, aperçu, export texte et impression.
+- **Tribunal** : rôle du jour, audiences, calendrier, délais de recours calculés, carte judiciaire du décret 2.23.665, étapes et vérifications mahakim.ma notées à la main.
+- **Cabinet** : dossiers avec parties et degrés, mémoires avec échéance, documents classés par degré, modèles en arabe et en français, tâches, rendez-vous et consultations, droits par personne, messagerie liée aux dossiers, journal des actions.
+- **Clients** : fiche et pièce d’identité, alerte de conflit d’intérêts, rappel d’audience par WhatsApp, espace client protégé par lien et code, dépôt de pièces, signature électronique simple.
+- **Gestion** : notes d’honoraires numérotées, TVA, montant en lettres (français et arabe), paiements, frais, statistiques, exports CSV, recherche rapide (Ctrl K), rappels.
+- **Assistant** : questions, rédaction, résumé et traduction, si une clé d’API Anthropic est fournie.
+- Installable sur téléphone et ordinateur depuis le navigateur.
 
-- Interface en arabe, contenu de droite à gauche et menu à gauche. L’accueil ouvre le tableau de bord analytique.
-- Périodes, graphiques, alertes, export CSV compatible Excel et impression PDF via le navigateur. Les montants encaissés sont regroupés selon la date de la facture correspondante.
-- Dossiers avec vue cartes ou tableau, recherche, compteurs et filtre des archives.
+## Lancer
 
-- Tableau de bord des dossiers, audiences, clients et honoraires
-- Création, modification et suppression des dossiers judiciaires
-- Fichier clients (personnes physiques et morales)
-- Suivi et calendrier sous forme de liste des audiences
-- Documents et mémoires avec pièces jointes locales, recherche, téléchargement et impression des fiches.
-- Répertoire des tribunaux et suivi des tâches avec calendrier et Kanban.
-- Audiences en liste, semaine, mois ou Kanban.
-- Facturation par client ou facture, lignes détaillées, TVA paramétrable et suivi des retards.
-- Factures, règlements partiels et calcul du solde
-- Recherche, filtres, exports CSV, interface responsive
-- Données de démonstration fictives, sauvegardées dans le `localStorage` du navigateur
-
-## Installation
-
-Pré-requis : Node.js 20.19+ ou 22.12+ et npm.
+Node.js 22.13 ou plus récent.
 
 ```bash
 npm ci
-npm run dev
+npm run dev      # développement : serveur et interface, http://localhost:5173
+npm test
 ```
 
-Ouvrir l'URL locale affichée par Vite (habituellement `http://localhost:5173`).
-
-Compilation de production :
+En production :
 
 ```bash
-npm run build
-npm run preview
+npm ci && npm run build
+COOKIE_SECURE=1 DATA_DIR=/chemin/prive npm start   # port 3001 par défaut
 ```
 
-## IMPORTANT : limites de cette version
+Placez un proxy HTTPS (Caddy, nginx) devant le serveur. Au premier lancement, **créez tout de suite le compte du cabinet** : le premier inscrit devient administrateur, puis les inscriptions se ferment.
 
-Cette version est destinée aux essais avec des données fictives. Les données sont enregistrées uniquement dans le navigateur (non chiffrées, non synchronisées, sans sauvegardes serveur). Les pièces jointes sont conservées dans IndexedDB sur le navigateur utilisé. Le marquage de confidentialité sert au classement et ne contrôle pas les accès. Les utilisateurs, autorisations, authentification et notifications restent à implémenter.
+| Variable | Rôle |
+| --- | --- |
+| `PORT` | Port du serveur (3001) |
+| `DATA_DIR` | Base SQLite et pièces jointes (`./data`). À sauvegarder régulièrement, serveur arrêté |
+| `COOKIE_SECURE=1` | Obligatoire en HTTPS |
+| `TRUST_PROXY=1` | Uniquement derrière votre propre proxy : lit l’adresse du visiteur dans `X-Forwarded-For` |
+| `OPEN_SIGNUP=1` | Laisse d’autres cabinets s’inscrire. Leurs données sont séparées |
+| `ANTHROPIC_API_KEY` | Active l’assistant. Les textes saisis sont envoyés à Anthropic |
+| `ASSISTANT_MODEL`, `ASSISTANT_QUOTA` | Modèle (`claude-sonnet-5-6`) et demandes par mois et par cabinet (200) |
 
-Ne pas importer de dossiers réels, données personnelles sensibles ou pièces confidentielles.
+Publié comme simple site statique, sans serveur, AVOCIUM passe en **mode démonstration** : les données restent dans le navigateur, sans comptes, messagerie, espace client ni assistant.
 
-## Évolutions nécessaires avant production
+## Délais de recours
 
-1. API Node.js (NestJS/Express) + PostgreSQL (Prisma), migrations, validation et transactions.
-2. Authentification MFA, sessions sécurisées, gestion des rôles (administrateur, avocat, assistant, comptabilité), contrôles d'accès **par dossier** côté API.
-3. Gestion documentaire sécurisée (stockage objet privé, antivirus, versionnement, permissions, historique d'accès).
-4. Audit d'accès et des modifications, sauvegardes chiffrées et procédures de restauration.
-5. Agenda et rappels d'audience avec fuseau horaire `Africa/Casablanca`, calendrier judiciaire et notifications.
-6. Facturation avec numérotation, reçus, taxes et mentions légales adaptées au contexte marocain.
-7. Conformité à la législation marocaine applicable (notamment loi 09-08 et obligations de confidentialité professionnelle), revue juridique et tests de sécurité avant mise en service.
+`src/deadlines.js` applique la loi 58-25 aux décisions rendues à partir du 24 août 2026 et les anciens délais aux décisions antérieures. Les règles viennent de commentaires publiés, pas d’une lecture du Bulletin officiel : **un avocat doit les valider**. Les rappels utilisent une date prudente, un jour avant la fin du délai franc. Le pénal et les cas inconnus demandent une saisie manuelle.
+
+## Limites
+
+- mahakim.ma : pas de récupération automatique, faute d’interface publique documentée.
+- L’assistant n’a pas accès à une base de jurisprudence.
+- La signature électronique est simple (nom, consentement, date, empreinte du fichier). Elle n’est pas qualifiée au sens de la loi 43-20.
+- Les droits s’appliquent par rubrique, pas dossier par dossier.
+- Les pièces jointes ne sont pas chiffrées par l’application ni analysées par un antivirus : chiffrez le disque du serveur.
+- Avant d’y mettre de vrais dossiers : hébergement et sauvegardes, formalités de la loi 09-08 (CNDP), audit de sécurité.
 
 ## Technologie
 
-React 19, Vite 7, lucide-react, CSS responsive. Aucune dépendance à un service externe côté données.
+React 19, Vite 7, Node.js (`node:http`, `node:sqlite`). Aucune dépendance côté serveur.
