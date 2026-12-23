@@ -5,7 +5,8 @@ import { MessagesPage } from './Messages.jsx';
 import NotePrint from './NotePrint.jsx';
 import Assistant from './Assistant.jsx';
 import { PortalAdmin, roleNames, Team } from './Admin.jsx';
-import { Notifications, Password, QuickSearch } from './Topbar.jsx';
+import ClientView, { ClientCards, plural } from './ClientView.jsx';
+import { Notifications, Password, QuickActions, QuickSearch, ThemeButton } from './Topbar.jsx';
 import { courtGroups } from './courts.js';
 import { computeDeadline, RULES } from './deadlines.js';
 import { findConflicts } from './conflicts.js';
@@ -15,13 +16,13 @@ import { templateSeeds } from './templates.js';
 import { Board, Calendar, Finance, InvoiceLines, PaymentLines } from './OfficeViews.jsx';
 import { addDays, amount, courtSeeds, courtTypes, documentTypes, hearingTypes, invoiceStates, invoiceTotals, isOverdue, memoTypes, newLine, taskStates } from './office.js';
 import Dossiers, { labels as caseLabels } from './Dossiers.jsx';
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import Analytics from './Analytics.jsx';
 import { downloadCsv, money } from './locale.js';
-import { Scale, LayoutDashboard, FolderOpen, Users, CalendarDays, Files, Receipt, Settings, Search, Plus, Eye, Send, Landmark, ClipboardList, FileText, Menu, X, CalendarCheck, Hourglass, Handshake, MessagesSquare, KeyRound, Sparkles, UserCog, LogOut, Trash2, Pencil, Save, Download } from 'lucide-react';
+import { Scale, LayoutDashboard, FolderOpen, Users, CalendarDays, Files, Receipt, Settings, Search, Plus, Eye, Send, Landmark, ClipboardList, FileText, Menu, X, CalendarCheck, Hourglass, Handshake, CalendarClock, Contact, PenLine, MessagesSquare, KeyRound, Sparkles, UserCog, LogOut, Trash2, Pencil, Save, Download } from 'lucide-react';
 
 export const initial={
-  settings: [{ id: 'cabinet', nom: 'مكتب المحاماة' }], delais: [], consultations: [],
+  settings: [{ id: 'cabinet', nom: 'مكتب المحاماة' }], delais: [], consultations: [], rdv: [], pros: [],
   courts: courtSeeds, memos: [], tasks: [], expenses: [], templates: templateSeeds,
   clients:[{id:'CLI-001',nom:'شركة الأطلس',type:'Personne morale',telephone:'0522 45 67 89',email:'contact@atlas.example',ville:'الدار البيضاء',dateCreation:'2026-09-01'},{id:'CLI-002',nom:'أحمد المنصوري',type:'Personne physique',telephone:'0612 34 56 78',email:'ahmed@example.com',ville:'مكناس',dateCreation:'2026-08-01'},{id:'CLI-003',nom:'فاطمة بنعلي',type:'Personne physique',telephone:'0661 22 33 44',email:'fatima@example.com',ville:'الرباط',dateCreation:'2026-10-01'},{id:'CLI-004',nom:'شركة الأمل',type:'Personne morale',telephone:'0537 88 55 22',email:'admin@alamal.example',ville:'فاس',dateCreation:'2026-05-20'}],
   dossiers:[{id:'DOS-2026-001',objet:'نزاع تجاري – تحصيل مستحقات',client:'شركة الأطلس',type:'Commercial',tribunal:'المحكمة التجارية بالدار البيضاء',responsable:'الأستاذ كريم العلوي',statut:'En cours',ouverture:'2026-09-12',prochaine:'2026-11-24',reference:'2026/8201/1542'},{id:'DOS-2026-002',objet:'نزاع عقاري',client:'أحمد المنصوري',type:'Civil',tribunal:'المحكمة الابتدائية بمكناس',responsable:'الأستاذة سلمى الإدريسي',statut:'Audience prévue',ouverture:'2026-08-06',prochaine:'2026-11-26',reference:'2026/1101/329'},{id:'DOS-2026-003',objet:'طلاق ونفقة',client:'فاطمة بنعلي',type:'Famille',tribunal:'محكمة الأسرة بالرباط',responsable:'الأستاذ كريم العلوي',statut:'En cours',ouverture:'2026-10-01',prochaine:'2026-12-02',reference:'2026/1502/581'},{id:'DOS-2026-004',objet:'إنهاء عقد العمل',client:'شركة الأمل',type:'Social',tribunal:'المحكمة الابتدائية بفاس',responsable:'الأستاذة سلمى الإدريسي',statut:'Clôturé',ouverture:'2026-05-20',prochaine:'',reference:'2026/1301/218'}],
@@ -29,7 +30,7 @@ export const initial={
   documents:[{id:'DOC-001',nom:'دعوى أداء.pdf',dossier:'DOS-2026-001',categorie:'Acte juridique',date:'2026-10-10'},{id:'DOC-002',nom:'عقد بيع.pdf',dossier:'DOS-2026-002',categorie:'Pièce justificative',date:'2026-09-18'},{id:'DOC-003',nom:'مذكرة الدفاع.pdf',dossier:'DOS-2026-003',categorie:'Conclusions',date:'2026-11-06'}],
   factures:[{id:'FAC-2026-001',client:'شركة الأطلس',dossier:'DOS-2026-001',montant:8500,paye:5000,date:'2026-10-15',echeance:'2026-11-01'},{id:'FAC-2026-002',client:'أحمد المنصوري',dossier:'DOS-2026-002',montant:6000,paye:6000,date:'2026-10-22'},{id:'FAC-2026-003',client:'فاطمة بنعلي',dossier:'DOS-2026-003',montant:4500,paye:1000,date:'2026-11-05',echeance:'2026-12-05'}]
 };
-const nav = [['dashboard', LayoutDashboard], ['agenda', CalendarCheck], ['dossiers', FolderOpen], ['clients', Users], ['audiences', CalendarDays], ['delais', Hourglass], ['tasks', ClipboardList], ['consultations', Handshake], ['memos', FileText], ['documents', Files], ['templates', Files], ['factures', Receipt], ['expenses', Receipt], ['courts', Landmark], ['messages', MessagesSquare], ['portal', KeyRound], ['assistant', Sparkles], ['team', UserCog], ['settings', Settings]];
+const nav = [['dashboard', LayoutDashboard], ['agenda', CalendarCheck], ['clients', Users, t('مساحة العمل', 'Espace de travail')], ['dossiers', FolderOpen], ['consultations', Handshake], ['audiences', CalendarDays], ['delais', Hourglass], ['memos', PenLine], ['tasks', ClipboardList], ['rdv', CalendarClock], ['factures', Receipt], ['expenses', Receipt], ['documents', Files], ['templates', FileText], ['pros', Contact], ['courts', Landmark], ['messages', MessagesSquare, t('المكتب', 'Cabinet')], ['portal', KeyRound], ['assistant', Sparkles], ['team', UserCog], ['settings', Settings]];
 const fields={dossiers:[['objet','Intitulé du dossier'],['description','Description','textarea'],['client','Client','client'],['type','Type de dossier','select',['Civil','Pénal','Commercial','Social','Famille','Administratif','Autre']],['tribunal','Juridiction'],['responsable','Avocat responsable'],['reference','Référence tribunal'],['statut','Statut','select',['En cours','Audience prévue','En attente','Clôturé','Archivé']],['ouverture','Date d’ouverture','date'],['prochaine','Prochaine audience','date']],clients:[['nom','Nom / raison sociale'],['type','Type','select',['Personne physique','Personne morale']],['telephone','Téléphone'],['email','Adresse e-mail','email'],['ville','Ville']],audiences:[['dossier','Dossier','dossier'],['date','Date','date'],['heure','Heure','time'],['objet','Objet de l’audience'],['tribunal','Juridiction'],['statut','Statut','select',['Programmée','Reportée','Tenue','Annulée']]],documents:[['nom','Nom du document'],['dossier','Dossier','dossier'],['categorie','Catégorie','select',['Acte juridique','Pièce justificative','Conclusions','Correspondance','Autre']],['date','Date','date']],factures:[['client','Client','client'],['dossier','Dossier','dossier'],['montant','Montant (MAD)','number'],['paye','Montant réglé (MAD)','number'],['date','Date de facturation','date'],['echeance','Date d’échéance','date']]};
 const columns={dossiers:[['id','Référence'],['objet','Objet'],['client','Client'],['type','Nature'],['statut','Statut'],['prochaine','Prochaine audience']],clients:[['id','Référence'],['nom','Client'],['type','Type'],['telephone','Téléphone'],['ville','Ville']],audiences:[['date','Date'],['heure','Heure'],['dossier','Dossier'],['objet','Objet'],['statut','Statut']],documents:[['nom','Document'],['dossier','Dossier'],['categorie','Catégorie'],['date','Date']],factures:[['id','Facture'],['client','Client'],['montant','Montant'],['paye','Réglé'],['reste','Solde']]};
 const expenseCategories = ['رسوم التسجيل', 'أتعاب الخبير', 'الطابع القضائي', 'مصاريف التنقل', 'أخرى'];
@@ -42,7 +43,10 @@ Object.assign(fields, {
 fields.clients.push(['cin'], ['ice'], ['adresse'], ['notes', '', 'textarea']);
 fields.dossiers = [['objet'], ['client', '', 'client'], ['adverse'], ['avocatAdverse'], ['type', '', 'select', ['Civil', 'Pénal', 'Commercial', 'Social', 'Famille', 'Administratif', 'Autre']], ['degre', '', 'select', Object.keys(degrees)], ['tribunal', '', 'court'], ['reference'], ['responsable'], ['statut', '', 'select', ['En cours', 'Audience prévue', 'En attente', 'Clôturé', 'Archivé']], ['ouverture', '', 'date'], ['prochaine', '', 'date'], ['description', '', 'textarea']];
 fields.delais = [['dossier', '', 'dossier'], ['voie', '', 'select', RULES.map(rule => rule.id)], ['jugement', '', 'date'], ['notification', '', 'date'], ['etranger', '', 'checkbox'], ['jours', '', 'number'], ['statut', '', 'select', ['A faire', 'Exercé', 'Sans objet']], ['notes', '', 'textarea']];
-fields.consultations = [['client', '', 'client'], ['type', '', 'select', ['Consultation', 'Rendez-vous']], ['date', '', 'date'], ['heure', '', 'time'], ['objet'], ['montant', '', 'number'], ['statut', '', 'select', ['Programmée', 'Tenue', 'Annulée']], ['notes', '', 'textarea']];
+fields.rdv = [['objet'], ['client', '', 'client'], ['date', '', 'date'], ['heure', '', 'time'], ['lieu'], ['responsable'], ['statut', '', 'select', ['Programmée', 'Tenue', 'Annulée']], ['notes', '', 'textarea']];
+const professions = ['huissier', 'expert', 'notaire', 'adoul', 'traducteur', 'avocat', 'autre'];
+fields.pros = [['nom'], ['metier', '', 'select', professions], ['telephone', '', 'tel'], ['email', '', 'email'], ['ville'], ['adresse'], ['notes', '', 'textarea']];
+fields.consultations = [['client', '', 'client'], ['date', '', 'date'], ['heure', '', 'time'], ['objet'], ['montant', '', 'number'], ['statut', '', 'select', ['Programmée', 'Tenue', 'Annulée']], ['notes', '', 'textarea']];
 fields.audiences = [['dossier', '', 'dossier'], ['tribunal', '', 'court'], ['date', '', 'date'], ['heure', '', 'time'], ['salle'], ['responsable'], ['hearingType', '', 'select', hearingTypes], ['statut', '', 'select', ['Programmée', 'Reportée', 'Tenue', 'Annulée']], ['objet'], ['resultat'], ['notes', '', 'textarea']];
 fields.documents = [['dossier', '', 'dossier'], ['nom'], ['categorie', '', 'select', documentTypes], ['date', '', 'date'], ['degre', '', 'select', Object.keys(degrees)], ['tags'], ['prive', '', 'checkbox'], ['partage', '', 'checkbox'], ['aSigner', '', 'checkbox']];
 fields.factures = [['numero'], ['invoiceStatus', '', 'select', invoiceStates], ['dossier', '', 'dossier'], ['client', '', 'client'], ['date', '', 'date'], ['echeance', '', 'date'], ['tva', '', 'number'], ['notes', '', 'textarea']];
@@ -51,14 +55,17 @@ for (const [key, keys] of Object.entries({
   courts: ['nom', 'type', 'ville', 'adresse', 'telephone', 'email'],
   memos: ['nom', 'type', 'dossier', 'echeance', 'statut'],
   delais: ['dossier', 'voie', 'notification', 'echeance', 'limite', 'article', 'statut'],
-  consultations: ['date', 'heure', 'client', 'type', 'objet', 'montant', 'statut'],
+  rdv: ['date', 'heure', 'objet', 'client', 'lieu', 'responsable', 'statut'],
+  pros: ['nom', 'metier', 'telephone', 'ville', 'email'],
+  consultations: ['date', 'heure', 'client', 'objet', 'montant', 'statut'],
   tasks: ['objet', 'dossier', 'date', 'statut'],
   documents: ['nom', 'fileName', 'categorie', 'degre', 'prive', 'partage', 'signature', 'dossier', 'date'],
   audiences: ['date', 'heure', 'dossier', 'tribunal', 'hearingType', 'objet', 'statut'],
   factures: ['numero', 'client', 'montant', 'paye', 'reste', 'echeance', 'invoiceStatus'],
 })) columns[key] = keys.map(field => [field]);
-const titles = { agenda: t('جدول اليوم', 'Rôle du jour'), delais: t('الآجال القانونية', 'Délais légaux'), consultations: t('المواعيد والاستشارات', 'Rendez-vous et consultations'), messages: t('الرسائل', 'Messagerie'), portal: t('فضاء الموكل', 'Espace client'), assistant: t('المساعد القانوني', 'Assistant juridique'), team: t('الفريق والصلاحيات', 'Équipe et droits'), dashboard: t('لوحة التحليلات'), dossiers: t('الملفات القضائية'), clients: t('الموكلون'), audiences: t('الجلسات'), documents: t('الوثائق'), factures: t('الأتعاب والفواتير'), settings: t('الإعدادات'), courts: t('سجل المحاكم'), memos: t('المذكرات'), tasks: t('متابعة المكتب'), expenses: t('مصاريف الملفات'), templates: t('قوالب المستندات') };
+const titles = { agenda: t('جدول اليوم', 'Rôle du jour'), delais: t('الآجال القانونية', 'Délais légaux'), consultations: t('الاستشارات', 'Consultations'), rdv: t('المواعيد', 'Rendez-vous'), pros: t('المهنيون القضائيون', 'Professionnels judiciaires'), messages: t('الرسائل', 'Messagerie'), portal: t('فضاء الموكل', 'Espace client'), assistant: t('المساعد القانوني', 'Assistant juridique'), team: t('الفريق والصلاحيات', 'Équipe et droits'), dashboard: t('لوحة التحليلات'), dossiers: t('الملفات القضائية'), clients: t('الموكلون'), audiences: t('الجلسات'), documents: t('الوثائق'), factures: t('الأتعاب والفواتير'), settings: t('الإعدادات'), courts: t('سجل المحاكم'), memos: t('أجندة الكتابة', 'Agenda de rédaction'), tasks: t('متابعة المكتب'), expenses: t('مصاريف الملفات'), templates: t('قوالب المستندات') };
 const fieldLabels = {
+  metier: t('المهنة', 'Profession'), lieu: t('المكان', 'Lieu'),
   adverse: t('الطرف الخصم (افصل الأسماء بفاصلة)', 'Partie adverse (noms séparés par une virgule)'), avocatAdverse: t('محامي الخصم', 'Avocat adverse'), degre: t('الدرجة', 'Degré'), ice: 'ICE', voie: t('نوع الأجل', 'Recours'),
   jugement: t('تاريخ الحكم', 'Date de la décision'), notification: t('تاريخ التبليغ', 'Date de notification'), etranger: t('لا موطن له بالمغرب', 'Partie sans domicile au Maroc'), jours: t('عدد الأيام (يدوي، اختياري)', 'Nombre de jours (manuel, facultatif)'),
   limite: t('آخر يوم (أيام كاملة)', 'Dernier jour (jours francs)'), article: t('المرجع القانوني', 'Texte'), partage: t('مشاركة مع الموكل', 'Partager avec le client'), aSigner: t('طلب توقيع الموكل', 'Demander la signature du client'), signature: t('التوقيع', 'Signature'),
@@ -69,6 +76,7 @@ const fieldLabels = {
   categorie: t('الفئة'), montant: t('المبلغ (د.م.)'), paye: t('المبلغ المسدد (د.م.)'), reste: t('المبلغ المتبقي'), echeance: t('تاريخ الاستحقاق'),
 };
 const optionLabels = {
+  huissier: t('مفوض قضائي', 'Huissier de justice'), expert: t('خبير قضائي', 'Expert judiciaire'), notaire: t('موثق', 'Notaire'), adoul: t('عدل', 'Adoul'), traducteur: t('ترجمان محلف', 'Traducteur assermenté'), avocat: t('محام زميل', 'Confrère avocat'), autre: t('أخرى'),
   ...degrees, 'A faire': t('مفتوح', 'À exercer'), 'Exercé': t('تمت ممارسته', 'Exercé'), 'Sans objet': t('دون موضوع', 'Sans objet'), Consultation: t('استشارة', 'Consultation'), 'Rendez-vous': t('موعد', 'Rendez-vous'),
   ...Object.fromEntries(RULES.map(rule => [rule.id, t(rule.ar, rule.fr)])),
   ...caseLabels, 'Personne physique': t('شخص ذاتي'), 'Personne morale': t('شخص اعتباري'),
@@ -80,8 +88,8 @@ const dateToday = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Africa/Cas
 const remaining = row => Number(row.montant || 0) - Number(row.paye || 0);
 const dateKeys = ['limite', 'jugement', 'notification', 'date', 'prochaine', 'echeance', 'ouverture'];
 const optional = new Set(['ice', 'adresse', 'notes', 'adverse', 'avocatAdverse', 'degre', 'cin', 'description', 'ouverture', 'prochaine', 'reference', 'responsable', 'telephone', 'email', 'ville', 'heure', 'tribunal', 'categorie', 'paye', 'echeance']);
-const addLabels = { delais: t('أجل جديد', 'Nouveau délai'), consultations: t('موعد جديد', 'Nouveau rendez-vous'), clients: t('موكل جديد'), audiences: t('جلسة جديدة'), documents: t('وثيقة جديدة'), factures: t('فاتورة جديدة'), courts: t('محكمة جديدة'), memos: t('مذكرة جديدة'), tasks: t('مهمة جديدة'), expenses: t('مصروف جديد') };
-const starts = { delais: 'DEL', consultations: 'CON', dossiers: 'DOS', clients: 'CLI', audiences: 'AUD', documents: 'DOC', factures: 'FAC', courts: 'TRI', memos: 'MEM', tasks: 'TSK', expenses: 'EXP' };
+const addLabels = { delais: t('أجل جديد', 'Nouveau délai'), consultations: t('استشارة جديدة', 'Nouvelle consultation'), rdv: t('موعد جديد', 'Nouveau rendez-vous'), pros: t('مهني جديد', 'Nouveau professionnel'), clients: t('موكل جديد'), audiences: t('جلسة جديدة'), documents: t('وثيقة جديدة'), factures: t('فاتورة جديدة'), courts: t('محكمة جديدة'), memos: t('مذكرة جديدة'), tasks: t('مهمة جديدة'), expenses: t('مصروف جديد') };
+const starts = { delais: 'DEL', consultations: 'CON', rdv: 'RDV', pros: 'PRO', dossiers: 'DOS', clients: 'CLI', audiences: 'AUD', documents: 'DOC', factures: 'FAC', courts: 'TRI', memos: 'MEM', tasks: 'TSK', expenses: 'EXP' };
 
 function display(row, key) {
   const value = row[key];
@@ -93,7 +101,7 @@ function display(row, key) {
   if (key === 'reste') return money(remaining(row));
   if (key === 'montant' || key === 'paye') return money(value);
   if (dateKeys.includes(key)) return value ? value.split('-').reverse().join('/') : '—';
-  return (['statut', 'type', 'categorie', 'tribunal', 'hearingType', 'degre', 'voie'].includes(key) ? translate(value) : value) || '—';
+  return (['statut', 'type', 'categorie', 'tribunal', 'hearingType', 'degre', 'voie', 'metier'].includes(key) ? translate(value) : value) || '—';
 }
 
 const deadlineProblems = {
@@ -124,11 +132,12 @@ function FirmForm({ firm, canWrite, onSave }) {
 }
 
 export default function App({ source, session, storage, onLogout }) {
-  const { data, setData, pending, lastMessage } = source;
+  const { data, setData, pending, lastMessage, online = [] } = source;
   const user = session?.user;
   const can = (kind, wanted) => !user || level(user, moduleOf[kind] || kind) >= wanted;
   const firm = data.settings.find(row => row.id === 'cabinet') || { nom: session?.firm.name || 'AVOCIUM' };
   const [caseId, setCaseId] = useState(null);
+  const [clientId, setClientId] = useState(null);
   const [passwordOpen, setPasswordOpen] = useState(false);
   const seenKey = 'avocium-lu-' + (user?.id || '');
   const [seenMessage, setSeenMessage] = useState(() => { try { return Number(localStorage.getItem(seenKey) || 0); } catch { return 0; } });
@@ -141,7 +150,7 @@ export default function App({ source, session, storage, onLogout }) {
   const [mobile, setMobile] = useState(false);
   const [modal, setModal] = useState(null);
   const [form, setForm] = useState({});
-  const [view, setView] = useState(() => ({ tasks: 'month', memos: 'cards', factures: 'grouped' })[page] || 'table');
+  const [view, setView] = useState(() => ({ tasks: 'month', memos: 'cards', clients: 'cards', pros: 'cards', factures: 'grouped' })[page] || 'table');
   const [category, setCategory] = useState('');
   const [caseFilter, setCaseFilter] = useState('');
   const [kindFilter, setKindFilter] = useState('all');
@@ -170,7 +179,8 @@ export default function App({ source, session, storage, onLogout }) {
   function navigate(next, selectedFilter = '') {
     setPage(next);
     setCaseId(null);
-    setView(next === 'tasks' ? 'month' : next === 'memos' ? 'cards' : next === 'factures' && !selectedFilter ? 'grouped' : 'table');
+    setClientId(null);
+    setView(next === 'tasks' ? 'month' : ['memos', 'clients', 'pros'].includes(next) ? 'cards' : next === 'factures' && !selectedFilter ? 'grouped' : 'table');
     setCategory('');
     setCaseFilter('');
     setKindFilter('all');
@@ -192,6 +202,8 @@ export default function App({ source, session, storage, onLogout }) {
     if (section === 'memos') Object.assign(defaults, { type: memoTypes[0], statut: taskStates[0] });
     if (section === 'delais') Object.assign(defaults, { voie: 'appel', statut: 'A faire' });
     if (section === 'consultations') Object.assign(defaults, { type: 'Consultation', statut: 'Programmée', heure: '10:00' });
+    if (section === 'rdv') Object.assign(defaults, { statut: 'Programmée', heure: '10:00' });
+    if (section === 'pros') defaults.metier = professions[0];
     if (section === 'expenses') defaults.categorie = expenseCategories[0];
     if (section === 'tasks') defaults.statut = taskStates[0];
     if (section === 'factures') Object.assign(defaults, { numero: nextNumber(data.factures, today.slice(0, 4)), invoiceStatus: invoiceStates[0], echeance: addDays(today, 30), tva: Number(firm.tva || 0), paiements: [], lines: [newLine()] });
@@ -204,7 +216,9 @@ export default function App({ source, session, storage, onLogout }) {
 
   function required(key) {
     if (modal === 'delais') return ['dossier', 'voie', 'notification', 'statut'].includes(key);
-    if (modal === 'consultations') return ['client', 'type', 'date', 'statut'].includes(key);
+    if (modal === 'consultations') return ['client', 'date', 'statut'].includes(key);
+    if (modal === 'rdv') return ['objet', 'date', 'statut'].includes(key);
+    if (modal === 'pros') return ['nom', 'metier'].includes(key);
     if (modal === 'expenses') return ['dossier', 'categorie', 'montant', 'date'].includes(key);
     if (modal === 'audiences') return ['dossier', 'tribunal', 'date', 'heure', 'hearingType', 'statut'].includes(key);
     if (modal === 'documents') return ['dossier', 'nom', 'categorie', 'date'].includes(key);
@@ -271,7 +285,7 @@ export default function App({ source, session, storage, onLogout }) {
       } finally { setBusy(false); }
     }
     const renamed = !session && modal === 'clients' && form.id && data.clients.find(row => row.id === form.id)?.nom;
-    setData(previous => syncHearings({ ...previous, ...(renamed && renamed !== record.nom ? Object.fromEntries(['dossiers', 'factures', 'consultations'].map(kind => [kind, previous[kind].map(row => row.client === renamed ? { ...row, client: record.nom } : row)])) : {}), [modal]: form.id ? previous[modal].map(row => row.id === form.id ? record : row) : [record, ...previous[modal]] }, modal === 'audiences' ? record.dossier : null));
+    setData(previous => syncHearings({ ...previous, ...(renamed && renamed !== record.nom ? Object.fromEntries(['dossiers', 'factures', 'consultations', 'rdv'].map(kind => [kind, previous[kind].map(row => row.client === renamed ? { ...row, client: record.nom } : row)])) : {}), [modal]: form.id ? previous[modal].map(row => row.id === form.id ? record : row) : [record, ...previous[modal]] }, modal === 'audiences' ? record.dossier : null));
     setModal(null);
     setToast(t('تم الحفظ.'));
   }
@@ -287,7 +301,7 @@ export default function App({ source, session, storage, onLogout }) {
       setToast(t('هذا الملف مرتبط بسجلات أخرى. يمكنك أرشفته.'));
       return;
     }
-    if (section === 'clients' && ['dossiers', 'factures', 'consultations'].some(key => data[key].some(item => item.client === row.nom))) { setToast(t('هذا الموكل مرتبط بملفات أو فواتير.', 'Ce client est lié à des dossiers, factures ou rendez-vous.')); return; }
+    if (section === 'clients' && ['dossiers', 'factures', 'consultations', 'rdv'].some(key => data[key].some(item => item.client === row.nom))) { setToast(t('هذا الموكل مرتبط بملفات أو فواتير.', 'Ce client est lié à des dossiers, factures ou rendez-vous.')); return; }
     if (section === 'factures' && (row.invoiceStatus || 'صادرة') !== 'مسودة') { setToast(t('لا يمكن حذف فاتورة صادرة. غيّر حالتها إلى ملغاة.', 'Une facture émise ne se supprime pas. Passez-la à « Annulée ».')); return; }
     if (section === 'documents' && row.signature) { setToast(t('الوثيقة موقعة ولا يمكن حذفها.', 'Ce document est signé : il ne peut pas être supprimé.')); return; }
     if (!window.confirm(t('هل تريد حذف هذا السجل نهائياً؟'))) return;
@@ -297,6 +311,7 @@ export default function App({ source, session, storage, onLogout }) {
     setData(previous => ({ ...previous, [section]: previous[section].filter(item => item.id !== row.id) }));
     setModal(null);
     if (section === 'dossiers') setCaseId(null);
+    if (section === 'clients') setClientId(null);
     setToast(t('تم الحذف.'));
   }
 
@@ -310,7 +325,7 @@ export default function App({ source, session, storage, onLogout }) {
   const today = dateToday();
   const entries = page === 'tasks'
     ? [...(kindFilter !== 'hearings' ? data.tasks : []), ...(kindFilter !== 'tasks' ? data.audiences.map(row => ({ ...row, hearing: true, _kind: 'audiences' })) : []),
-      ...(kindFilter === 'all' ? [...data.delais.map(row => ({ ...row, _kind: 'delais', date: row.echeance, objet: ruleName(row.voie) })), ...data.consultations.map(row => ({ ...row, _kind: 'consultations', objet: [row.client, row.objet].filter(Boolean).join(' — ') }))] : [])]
+      ...(kindFilter === 'all' ? [...data.delais.map(row => ({ ...row, _kind: 'delais', date: row.echeance, objet: ruleName(row.voie) })), ...['consultations', 'rdv'].flatMap(kind => data[kind].map(row => ({ ...row, _kind: kind, objet: [row.client, row.objet].filter(Boolean).join(' — ') })))] : [])]
     : page === 'expenses' ? data.expenses.map(row => ({ ...row, client: data.dossiers.find(dossier => dossier.id === row.dossier)?.client || '' }))
     : data[page] || [];
   const shown = entries.filter(row => {
@@ -328,7 +343,9 @@ export default function App({ source, session, storage, onLogout }) {
   const kindOf = row => row._kind || page;
   const open = row => start(kindOf(row), data[kindOf(row)].find(item => item.id === row.id));
   const openCase = id => { if (data.dossiers.some(row => row.id === id)) { navigate('dossiers'); setCaseId(id); } };
-  const openResult = (kind, row) => kind === 'dossiers' ? openCase(row.id) : can(kind, 2) ? start(kind, row) : navigate(kind);
+  const openClient = id => { navigate('clients'); setClientId(id); };
+  const currentClient = page === 'clients' && data.clients.find(row => row.id === clientId);
+  const openResult = (kind, row) => kind === 'dossiers' ? openCase(row.id) : kind === 'clients' ? openClient(row.id) : can(kind, 2) ? start(kind, row) : navigate(kind);
   const currentCase = page === 'dossiers' && data.dossiers.find(row => row.id === caseId);
   const visible = id => id === 'team' ? !session || user.role === 'admin' : id === 'agenda' || id === 'dashboard' ? can('dossiers', 1) : ['settings'].includes(id) || can(id, 1);
   const deadline = modal === 'delais' && computeDeadline(form, data.dossiers.find(row => row.id === form.dossier)?.type);
@@ -337,6 +354,9 @@ export default function App({ source, session, storage, onLogout }) {
   const controls = {
     delais: [['table', t('قائمة')], ['month', t('شهر')]],
     consultations: [['table', t('قائمة')], ['month', t('شهر')], ['week', t('أسبوع')]],
+    rdv: [['table', t('قائمة')], ['month', t('شهر')], ['week', t('أسبوع')]],
+    clients: [['cards', t('بطاقات')], ['table', t('جدول')]],
+    pros: [['cards', t('بطاقات')], ['table', t('جدول')]],
     memos: [['cards', t('بطاقات')], ['table', t('جدول')], ['board', t('كانبان')]],
     audiences: [['table', t('قائمة')], ['month', t('شهر')], ['week', t('أسبوع')], ['board', t('كانبان')]],
     expenses: [['table', t('جدول')], ['cards', t('بطاقات')]],
@@ -364,24 +384,30 @@ export default function App({ source, session, storage, onLogout }) {
         <div><strong>AVOCIUM</strong><small>{t('إدارة المكتب القانوني')}</small></div>
         <button className="mobile-close" aria-label={t('إغلاق القائمة')} onClick={() => setMobile(false)}><X size={18}/></button>
       </div>
-      <nav>{nav.filter(([id]) => visible(id)).map(([id, Icon]) => <button key={id} className={`nav-item ${page === id ? 'active' : ''}`} aria-current={page === id ? 'page' : undefined} onClick={() => navigate(id)}>
+      <nav>{nav.filter(([id]) => visible(id)).map(([id, Icon, group]) => <Fragment key={id}>{group && <small className="nav-label">{group}</small>}<button className={`nav-item ${page === id ? 'active' : ''}`} aria-current={page === id ? 'page' : undefined} onClick={() => navigate(id)}>
         <Icon size={19}/><span>{id === 'dashboard' ? t('لوحة التحكم') : titles[id]}</span>{id === 'messages' && lastMessage > seenMessage && <i className="nav-dot" aria-label={t('رسائل جديدة', 'Nouveaux messages')}/>}
-      </button>)}</nav>
+      </button></Fragment>)}</nav>
       <div className="side-bottom"><div className="profile"><div className="avatar">{user ? user.name.trim()[0] : t('م')}</div><div><b dir="auto">{user?.name || t('إدارة المكتب')}</b><small>{user ? roleNames[user.role] : t('وضع تجريبي')}</small></div>{user && <button className="icon-button" aria-label={t('خروج', 'Se déconnecter')} onClick={onLogout}><LogOut size={17}/></button>}</div></div>
     </aside>
     <main className="main" dir={dir}>
       <header className="topbar">
         <div className="breadcrumb"><button className="hamburger" aria-label={t('فتح القائمة')} onClick={() => setMobile(true)}><Menu size={22}/></button><strong>{titles[page]}</strong></div>
         <div className="top-actions"><QuickSearch data={data} can={can} onOpen={openResult}/>
+          <QuickActions can={can} onCreate={kind => start(kind)}/>
           <Notifications items={alerts} today={today} onOpen={openResult}/>
+          <ThemeButton/>
           <button className="link" lang={lang === 'fr' ? 'ar' : 'fr'} onClick={() => setLanguage(lang === 'fr' ? 'ar' : 'fr')}>{lang === 'fr' ? 'العربية' : 'Français'}</button>
           {session ? pending && <span className="demo-label" role="status">{t('جارٍ الحفظ…', 'Enregistrement…')}</span> : <span className="demo-label">{t('وضع تجريبي')}</span>}</div>
       </header>
+      {session && online.length > 0 && <div className="presence"><i/>{plural(online.length, 'متصل', 'connecté', 'connectés')}{online.slice(0, 6).map(row => <span className="mini-avatar" key={row.id} title={row.name}>{row.name.trim()[0]}</span>)}
+        {user.role === 'admin' && <button className="link" onClick={() => navigate('team')}>{t('عرض نشاط الفريق', 'Activité de l’équipe')}</button>}</div>}
       {!visible(page) ? <div className="content"><p className="empty">{t('لا تملك الصلاحية لهذه الصفحة.', 'Vos droits ne donnent pas accès à cette page.')}</p></div>
         : page === 'agenda' ? <Agenda data={data} firm={firm.nom} onOpen={openResult} onCase={openCase}/>
         : currentCase ? <CaseView key={currentCase.id} dossier={currentCase} data={data} session={session} can={can} firm={firm.nom} notify={setToast} onBack={() => setCaseId(null)} onEdit={() => start('dossiers', currentCase)}
           onAdd={(kind, preset) => start(kind, null, preset)} onOpen={start} onDownload={(kind, row) => fetchAttachment(row, kind)}
           onUpdate={next => setData(previous => ({ ...previous, dossiers: previous.dossiers.map(row => row.id === next.id ? next : row) }))}/>
+        : currentClient ? <ClientView key={currentClient.id} client={currentClient} data={data} can={can} onBack={() => setClientId(null)} onEdit={() => start('clients', currentClient)}
+          onAdd={(kind, preset) => start(kind, null, preset)} onOpen={start} onCase={openCase} onDownload={(kind, row) => fetchAttachment(row, kind)}/>
         : ['messages', 'portal', 'assistant', 'team'].includes(page) ? <div className="content"><div className="page-heading"><h1>{titles[page]}</h1></div>
           {!session ? <p className="panel empty">{t('هذه الوظيفة تحتاج إلى تشغيل خادم المكتب. راجع ملف README.', 'Cette fonction demande le serveur du cabinet. Voir le fichier README pour le lancer.')}</p>
             : page === 'messages' ? <MessagesPage data={data} user={user} canWrite={can('messages', 2)}/> : page === 'portal' ? <PortalAdmin clients={data.clients} canWrite={can('portal', 2)} notify={setToast}/>
@@ -448,6 +474,7 @@ export default function App({ source, session, storage, onLogout }) {
           {view === 'grouped' ? <Finance invoices={shown} cases={data.dossiers} grouped/>
             : view === 'month' || view === 'week' ? <Calendar entries={shown} weekly={view === 'week'} onOpen={open}/>
             : view === 'board' ? <Board entries={shown} states={[...(page === 'tasks' ? taskStates : []), 'Programmée', 'Reportée', 'Tenue', 'Annulée'].map(key => [key, translate(key)])} onOpen={open}/>
+            : view === 'cards' && page === 'clients' ? <ClientCards rows={shown} data={data} onOpen={setClientId}/>
             : view === 'cards' ? <div className="office-cards">
               {shown.map(row => <article key={row.id}><h3 dir="auto">{row.nom || row.categorie}</h3>
                 {columns[page].filter(([key]) => key !== 'nom' && row[key]).map(([key]) => <p key={key}><b>{fieldLabels[key]}</b> · <bdi>{display(row, key)}</bdi></p>)}{actions(row)}</article>)}
@@ -505,7 +532,7 @@ export default function App({ source, session, storage, onLogout }) {
           : <label className="office-actions">{t('المبلغ الإجمالي (د.م.)')}{' '}<input type="number" required min="0.01" step="0.01" value={form.montant ?? ''} onChange={event => setForm(previous => ({ ...previous, montant: event.target.value }))}/></label>)}
         {modal === 'factures' && <PaymentLines lines={form.paiements || []} onChange={paiements => setForm(previous => ({ ...previous, paiements }))}/>}
         <div className="modal-actions">
-          {modal === 'dossiers' && form.id && <button type="button" className="danger" onClick={() => remove(modal, form)}>{t('حذف الملف')}</button>}
+          {['dossiers', 'clients'].includes(modal) && form.id && <button type="button" className="danger" onClick={() => remove(modal, form)}>{modal === 'clients' ? t('حذف الموكل', 'Supprimer le client') : t('حذف الملف')}</button>}
           <button type="button" className="outline" disabled={busy} onClick={() => setModal(null)}>{t('إلغاء')}</button>
           <button type="submit" disabled={busy} className="primary"><Save size={17}/>{' '}{t('حفظ')}</button>
         </div></form>

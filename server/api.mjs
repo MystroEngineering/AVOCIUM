@@ -55,6 +55,7 @@ export function createApi(store, options) {
   const { dir, openSignup = false, secure = false, trustProxy = false, ai } = options;
   const dummyHash = hashSecret(randomUUID());
   const attempts = new Map();
+  const presence = new Map(); // dernière activité de chaque membre, en mémoire
 
   function throttle(key) {
     const at = Date.now();
@@ -166,7 +167,7 @@ export function createApi(store, options) {
     if (kind === 'settings') deny(403, 'forbidden');
     if (kind === 'dossiers' && ['audiences', 'delais', 'documents', 'factures', 'memos', 'tasks', 'expenses']
       .some(other => list(firm, other).some(item => item.dossier === row.id))) deny(409, 'linked');
-    if (kind === 'clients' && ['dossiers', 'factures', 'consultations'].some(other => list(firm, other).some(item => item.client === row.nom))) deny(409, 'linked');
+    if (kind === 'clients' && ['dossiers', 'factures', 'consultations', 'rdv'].some(other => list(firm, other).some(item => item.client === row.nom))) deny(409, 'linked');
     if (kind === 'factures' && !isDraft(row)) deny(409, 'issued');
     if (kind === 'documents' && row.signature) deny(409, 'signed');
   }
@@ -196,7 +197,7 @@ export function createApi(store, options) {
     return { version: 0, orphan: file?.path };
   }
   function renameClient(firm, from, to) {
-    for (const kind of ['dossiers', 'factures', 'consultations'])
+    for (const kind of ['dossiers', 'factures', 'consultations', 'rdv'])
       for (const row of list(firm, kind)) if (row.client === from) write(firm, kind, { ...row, client: to }, row._v + 1);
   }
 
@@ -274,6 +275,7 @@ export function createApi(store, options) {
     if (key === 'POST logout') {
       for (const kind of ['user', 'portal']) {
         const token = cookie(req, 'av_' + kind);
+        if (kind === 'user' && token && !url.searchParams.get('portal')) presence.delete(subjectOf(req, 'user'));
         if (token && (url.searchParams.get('portal') ? 'portal' : 'user') === kind) store.run('DELETE FROM sessions WHERE token=?', sha(token));
       }
       return { ok: true };
@@ -283,11 +285,13 @@ export function createApi(store, options) {
     const user = currentUser(req) || deny(401, 'login');
 
     if (key === 'GET data') {
+      presence.set(user.id, Date.now());
+      const online = store.all('SELECT id,name FROM users WHERE firm=? AND active=1 ORDER BY name', user.firm).filter(row => presence.get(row.id) > Date.now() - 45_000);
       const { rev } = store.get('SELECT rev FROM firms WHERE id=?', user.firm);
       const lastMessage = level(user, 'messages') ? store.get('SELECT MAX(id) AS id FROM messages WHERE firm=?', user.firm).id || 0 : 0;
       const stamp = `${rev}:${JSON.stringify(user.perms)}:${user.role}`;
-      if (url.searchParams.get('stamp') === stamp) return { unchanged: true, lastMessage };
-      return { stamp, lastMessage, data: Object.fromEntries(kinds.map(kind => [kind, level(user, moduleOf[kind]) ? list(user.firm, kind) : []])) };
+      if (url.searchParams.get('stamp') === stamp) return { unchanged: true, lastMessage, online };
+      return { stamp, lastMessage, online, data: Object.fromEntries(kinds.map(kind => [kind, level(user, moduleOf[kind]) ? list(user.firm, kind) : []])) };
     }
     if (key === 'POST data') {
       const { ops } = await readJson(req);

@@ -18,7 +18,7 @@ export function reminders(data, today) {
     ...soon(data.audiences.filter(row => row.statut === 'Programmée' && row.date >= today), 'date', 1, 'audiences', row => row.objet || t(row.hearingType || 'جلسة')),
     ...soon(data.tasks.filter(row => row.statut !== 'مكتملة'), 'date', 1, 'tasks', row => row.objet),
     ...soon(data.memos.filter(row => row.statut !== 'مكتملة'), 'echeance', 5, 'memos', row => row.nom),
-    ...soon(data.consultations.filter(row => row.statut === 'Programmée' && row.date >= today), 'date', 1, 'consultations', row => row.client + (row.objet ? ' — ' + row.objet : '')),
+    ...['consultations', 'rdv'].flatMap(kind => soon(data[kind].filter(row => row.statut === 'Programmée' && row.date >= today), 'date', 1, kind, row => [row.client, row.objet].filter(Boolean).join(' — '))),
   ].sort((a, b) => a.date.localeCompare(b.date));
 }
 export function dayCount(date, today) {
@@ -38,8 +38,8 @@ export default function Agenda({ data, firm, onOpen, onCase }) {
   const today = dateToday();
   const [day, setDay] = useState(today);
   const hearings = data.audiences.filter(row => row.date === day && row.statut !== 'Annulée').sort((a, b) => (a.heure || '').localeCompare(b.heure || ''));
-  const meetings = data.consultations.filter(row => row.date === day && row.statut !== 'Annulée').sort((a, b) => (a.heure || '').localeCompare(b.heure || ''));
-  const due = reminders(data, today).filter(item => !['audiences', 'consultations'].includes(item.kind));
+  const meetings = ['consultations', 'rdv'].flatMap(kind => data[kind].map(row => ({ kind, row }))).filter(({ row }) => row.date === day && row.statut !== 'Annulée').sort((a, b) => (a.row.heure || '').localeCompare(b.row.heure || ''));
+  const due = reminders(data, today).filter(item => !['audiences', 'consultations', 'rdv'].includes(item.kind));
   const stale = data.dossiers.filter(row => row.reference && !closed.includes(row.statut) && (!row.mahakimCheck || row.mahakimCheck < addDays(today, -7))).slice(0, 8);
   const title = new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(day + 'T00:00:00Z'));
   return <div className="content"><div className="page-heading"><div><h1>{t('جدول اليوم', 'Rôle du jour')}</h1><p>{title}</p></div>
@@ -58,8 +58,8 @@ export default function Agenda({ data, firm, onOpen, onCase }) {
           <span className="no-print"><WhatsAppButton hearing={row} data={data} firm={firm}/></span>
         </article>; })}
         {!hearings.length && <p className="empty">{t('لا جلسات في هذا اليوم.', 'Aucune audience ce jour-là.')}</p>}
-        {meetings.length > 0 && <><h2>{t('المواعيد والاستشارات', 'Rendez-vous et consultations')}</h2>{meetings.map(row => <article className="docket-row" key={row.id}>
-          <time>{row.heure || '—'}</time><div><button className="link" onClick={() => onOpen('consultations', row)}>{row.client}</button><p dir="auto">{row.objet}</p></div></article>)}</>}
+        {meetings.length > 0 && <><h2>{t('المواعيد والاستشارات', 'Rendez-vous et consultations')}</h2>{meetings.map(({ kind, row }) => <article className="docket-row" key={row.id}>
+          <time>{row.heure || '—'}</time><div><button className="link" onClick={() => onOpen(kind, row)}>{row.client || row.objet}</button><p dir="auto">{row.objet}</p></div></article>)}</>}
       </section>
       <div>
         <section className="panel docket"><h2>{t('آجال ومهام قريبة', 'Délais et tâches à venir')}</h2>

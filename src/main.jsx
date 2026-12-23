@@ -6,6 +6,7 @@ import './styles.css';
 import './cabinet.css';
 
 document.documentElement.lang = lang;
+try { document.documentElement.dataset.theme = localStorage.getItem('avocium-theme') || 'light'; } catch { /* thème clair par défaut */ }
 document.documentElement.dir = dir;
 if (lang === 'fr') document.title = 'AVOCIUM — Gestion du cabinet';
 if (import.meta.env.PROD && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});

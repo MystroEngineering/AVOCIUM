@@ -21,6 +21,7 @@ export function difference(before, after) {
 export function useServerData(first, onError) {
   const [data, setData] = useState(first.data);
   const [pending, setPending] = useState(false);
+  const [online, setOnline] = useState(first.online);
   const [lastMessage, setLastMessage] = useState(first.lastMessage);
   const known = useRef(first.data), current = useRef(first.data), stamp = useRef(first.stamp);
   const queue = useRef([]), busy = useRef(false), retry = useRef(null);
@@ -34,6 +35,7 @@ export function useServerData(first, onError) {
     const seen = current.current;
     const answer = await api('data?stamp=' + encodeURIComponent(force ? '' : stamp.current));
     setLastMessage(answer.lastMessage);
+    setOnline(answer.online);
     if (answer.unchanged || busy.current || queue.current.length || (!force && seen !== current.current)) return;
     stamp.current = answer.stamp;
     chain.current.clear();
@@ -93,5 +95,5 @@ export function useServerData(first, onError) {
     window.addEventListener('beforeunload', warn);
     return () => { clearInterval(timer); clearTimeout(retry.current); window.removeEventListener('beforeunload', warn); };
   }, [refresh]);
-  return { data, setData, pending, lastMessage };
+  return { data, setData, pending, lastMessage, online };
 }

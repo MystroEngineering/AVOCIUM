@@ -1,7 +1,7 @@
 // Partagé entre le serveur (qui applique les droits) et l'interface (qui les reflète).
 export const moduleOf = {
   dossiers: 'dossiers', audiences: 'dossiers', delais: 'dossiers', memos: 'dossiers', tasks: 'dossiers', courts: 'dossiers',
-  clients: 'clients', consultations: 'clients', documents: 'documents', templates: 'documents',
+  clients: 'clients', consultations: 'clients', rdv: 'clients', pros: 'clients', documents: 'documents', templates: 'documents',
   factures: 'finance', expenses: 'finance', settings: 'settings',
 };
 export const kinds = Object.keys(moduleOf);

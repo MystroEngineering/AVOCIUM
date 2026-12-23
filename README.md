@@ -5,10 +5,11 @@ Application web en arabe et en français, avec un serveur pour l’équipe et le
 ## Fonctionnalités
 
 - **Tribunal** : rôle du jour, audiences, calendrier, délais de recours calculés, carte judiciaire du décret 2.23.665, étapes et vérifications mahakim.ma notées à la main.
-- **Cabinet** : dossiers avec parties et degrés, mémoires avec échéance, documents classés par degré, modèles en arabe et en français, tâches, rendez-vous et consultations, droits par personne, messagerie liée aux dossiers, journal des actions.
-- **Clients** : fiche et pièce d’identité, alerte de conflit d’intérêts, rappel d’audience par WhatsApp, espace client protégé par lien et code, dépôt de pièces, signature électronique simple.
+- **Cabinet** : dossiers avec parties et degrés, mémoires avec échéance, documents classés par degré, modèles en arabe et en français, tâches, rendez-vous, consultations, annuaire des professionnels judiciaires, droits par personne, messagerie liée aux dossiers, journal des actions.
+- **Clients** : fiche avec dossiers et factures, pièce d’identité, alerte de conflit d’intérêts, rappel d’audience par WhatsApp, espace client protégé par lien et code, dépôt de pièces, signature électronique simple.
 - **Gestion** : notes d’honoraires numérotées, TVA, montant en lettres (français et arabe), paiements, frais, statistiques, exports CSV, recherche rapide (Ctrl K), rappels.
 - **Assistant** : questions, rédaction, résumé et traduction, si une clé d’API Anthropic est fournie.
+- Mode clair ou sombre, menu à droite en arabe et à gauche en français, actions rapides, membres connectés.
 - Installable sur téléphone et ordinateur depuis le navigateur.
 
 ## Lancer

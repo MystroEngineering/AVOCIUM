@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bell, Search } from 'lucide-react';
+import { Bell, Moon, Search, Sun, Zap } from 'lucide-react';
 import { api } from './api.js';
 import { dayCount } from './Agenda.jsx';
 import { t } from './i18n.js';
 
-const sources = { dossiers: [t('ملف', 'Dossier'), ['objet', 'reference', 'id', 'client', 'adverse']], clients: [t('الموكل'), ['nom', 'telephone', 'cin', 'ice', 'email']], factures: [t('فاتورة', 'Facture'), ['numero', 'id', 'client']], documents: [t('وثيقة', 'Document'), ['nom', 'tags', 'fileName']], audiences: [t('جلسة'), ['objet', 'tribunal', 'date']] };
+const sources = { dossiers: [t('ملف', 'Dossier'), ['objet', 'reference', 'id', 'client', 'adverse']], clients: [t('الموكل'), ['nom', 'telephone', 'cin', 'ice', 'email']], pros: [t('مهني قضائي', 'Professionnel'), ['nom', 'telephone', 'ville']], factures: [t('فاتورة', 'Facture'), ['numero', 'id', 'client']], documents: [t('وثيقة', 'Document'), ['nom', 'tags', 'fileName']], audiences: [t('جلسة'), ['objet', 'tribunal', 'date']] };
 export function QuickSearch({ data, can, onOpen }) {
   const [query, setQuery] = useState('');
   const input = useRef(null);
@@ -18,6 +18,20 @@ export function QuickSearch({ data, can, onOpen }) {
   return <div className="quick-search" onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setQuery(''); }} onKeyDown={event => event.key === 'Escape' && setQuery('')}>
     <Search size={16}/><input ref={input} type="search" aria-label={t('بحث سريع', 'Recherche rapide')} placeholder={t('ملف، موكل، رقم… (Ctrl K)', 'Dossier, client, numéro… (Ctrl K)')} value={query} onChange={event => setQuery(event.target.value)}/>
     {term.length >= 2 && <div className="dropdown">{results.map(({ kind, label, row }) => <button key={kind + row.id} onClick={() => { setQuery(''); onOpen(kind, row); }}><b dir="auto">{row.objet || row.nom || row.numero || row.id}</b><small dir="auto">{label} · {row.reference || row.client || row.telephone || row.date || row.id}</small></button>)}{!results.length && <p>{t('لا توجد نتائج مطابقة.')}</p>}</div>}</div>;
+}
+const creatable = [['clients', t('موكل جديد')], ['dossiers', t('ملف جديد')], ['audiences', t('جلسة جديدة')], ['delais', t('أجل جديد', 'Nouveau délai')], ['tasks', t('مهمة جديدة')], ['rdv', t('موعد جديد', 'Nouveau rendez-vous')], ['consultations', t('استشارة جديدة', 'Nouvelle consultation')], ['documents', t('وثيقة جديدة')], ['factures', t('فاتورة جديدة')]];
+export function QuickActions({ can, onCreate }) {
+  const [open, setOpen] = useState(false);
+  return <div className="bell" onKeyDown={event => event.key === 'Escape' && setOpen(false)} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}>
+    <button className="outline quick-actions-button" aria-expanded={open} aria-label={t('إجراءات سريعة', 'Actions rapides')} onClick={() => setOpen(!open)}><Zap size={16}/> <span>{t('إجراءات سريعة', 'Actions rapides')}</span></button>
+    {open && <div className="dropdown">{creatable.filter(([kind]) => can(kind, 2)).map(([kind, label]) => <button key={kind} onClick={() => { setOpen(false); onCreate(kind); }}><b>{label}</b></button>)}</div>}</div>;
+}
+export function ThemeButton() {
+  const [dark, setDark] = useState(document.documentElement.dataset.theme === 'dark');
+  return <button className="icon-button" aria-label={dark ? t('الوضع الفاتح', 'Mode clair') : t('الوضع الداكن', 'Mode sombre')} onClick={() => {
+    document.documentElement.dataset.theme = dark ? 'light' : 'dark'; setDark(!dark);
+    try { localStorage.setItem('avocium-theme', dark ? 'light' : 'dark'); } catch { /* confort uniquement */ }
+  }}>{dark ? <Sun size={19}/> : <Moon size={19}/>}</button>;
 }
 export function Notifications({ items, today, onOpen }) {
   const [open, setOpen] = useState(false);
