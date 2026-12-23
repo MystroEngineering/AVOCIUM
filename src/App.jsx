@@ -568,7 +568,7 @@ export default function App() {
 
   return <div className="shell arabic-shell" dir="rtl" style={{ '--font': fontFamily(data.settings) }}>
     <aside className={`sidebar ${mobile ? 'open' : ''}`} dir="rtl" aria-label="القائمة الرئيسية">
-      <div className="brand"><div className="brand-icon"><Scale size={26}/></div>
+      <div className="brand"><div className="brand-icon"><Scale size={21}/></div>
         <div><strong>AVOCIUM</strong><small>إدارة المكتب القانوني</small></div>
         <button className="mobile-close" aria-label="إغلاق القائمة" onClick={() => setMobile(false)}><X size={18}/></button>
       </div>

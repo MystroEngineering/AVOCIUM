@@ -40,7 +40,8 @@ export const fontOptions = [
   { id: 'plex', name: 'IBM Plex Sans Arabic', family: "'IBM Plex Sans Arabic'", hint: 'رسمية ومهنية' },
   { id: 'kufi', name: 'Noto Kufi Arabic', family: "'Noto Kufi Arabic Variable'", hint: 'كوفية واضحة، حضور قوي للعناوين' },
 ];
-export const fontFamily = settings => (fontOptions.find(font => font.id === settings?.appearance?.font) || fontOptions[0]).family + ", 'Segoe UI', Tahoma, sans-serif";
+/** Public Sans (latin, chiffres) d'abord : Public Sans n'a pas de lettres arabes, qui s'affichent donc dans la police arabe choisie. */
+export const fontFamily = settings => "'Public Sans Variable', " + (fontOptions.find(font => font.id === settings?.appearance?.font) || fontOptions[0]).family + ", 'Segoe UI', Tahoma, sans-serif";
 
 /** Complète un paramétrage enregistré avec les valeurs par défaut (nouvelles clés après mise à jour). */
 export const withDefaults = saved => ({ ...defaultSettings, ...(saved || {}), appearance: { ...defaultSettings.appearance, ...(saved?.appearance || {}) } });

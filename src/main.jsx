@@ -16,6 +16,13 @@ import '@fontsource/ibm-plex-sans-arabic/500.css';
 import '@fontsource/ibm-plex-sans-arabic/600.css';
 import '@fontsource/ibm-plex-sans-arabic/700.css';
 import '@fontsource-variable/noto-kufi-arabic/wght.css';
+// Police de l'interface (thème CaseDesk) : Public Sans pour le latin et les chiffres, devant la police arabe choisie ;
+// JetBrains Mono pour les références et les heures (--font-mono).
+import '@fontsource-variable/public-sans/wght.css';
+import '@fontsource-variable/jetbrains-mono/wght.css';
+// Titres et grands chiffres (--font-display) : Newsreader pour le latin et les chiffres, Noto Naskh pour l'arabe.
+import '@fontsource-variable/newsreader/wght.css';
+import '@fontsource-variable/noto-naskh-arabic/wght.css';
 import App from './App.jsx';
 import './styles.css';
 import './theme.css';
