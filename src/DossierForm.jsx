@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, Check, FileText, Landmark, Paperclip, Plus, Save, Trash2, Upload, UserPlus, Users, X } from 'lucide-react';
+import { AlertCircle, Check, ChevronLeft, ChevronRight, FileText, Landmark, Paperclip, Plus, Save, Trash2, Upload, UserPlus, Users, X } from 'lucide-react';
 import { adversaries as splitAdversaries, clientRoles, fileStatuses, label, levels, stages } from './caseModel.js';
 import { categoryLabel, choices, statusLabel, typeLabel } from './settings.js';
+import { allCourts } from './courts.js';
+import { findConflicts } from './conflicts.js';
+import ConflictNotice from './ConflictNotice.jsx';
 
 const MAX_FILE = 20 * 1024 * 1024;
 const emptyClient = { nom: '', type: 'Personne physique', telephone: '', cin: '', email: '', ville: '' };
@@ -11,11 +14,12 @@ const sections = [['general', 'المعلومات العامة', FileText], ['pa
 const sectionOf = { objet: 'general', type: 'general', statut: 'general', ouverture: 'general', responsable: 'general', honoraires: 'general', description: 'general',
   client: 'parties', clientRole: 'parties', adversaire: 'parties', nouveauClient: 'parties', tribunal: 'court', reference: 'court', chamber: 'court', judge: 'court' };
 
-function initialState(dossier, today) {
+function initialState(dossier, today, preset) {
   const values = dossier ? { ...dossier } : {
     objet: '', description: '', client: '', clientRole: 'demandeur', adversaireRole: 'defendeur', type: '', statut: 'En cours',
     level: 'premiere_instance', stage: 'requete', fileStatus: 'preparation', ouverture: today, responsable: '', honoraires: '',
     tribunal: '', appealCourt: '', chamber: '', reference: '', judge: '', theirRef: '', archiveRef: '', prochaine: '',
+    ...preset,
   };
   const names = splitAdversaries(values);
   return { values, adversaries: names.length ? names : [''], clientMode: 'existing', newClient: emptyClient };
@@ -31,20 +35,27 @@ function Field({ id, text, required, error, hint, wide, children }) {
   </div>;
 }
 
-export default function DossierForm({ data, settings, dossier, today, onSave, onCancel }) {
+export default function DossierForm({ data, settings, dossier, today, preset, onSave, onCancel }) {
   const draftKey = `avocium-brouillon-dossier-${dossier?.id || 'nouveau'}`;
-  const pristine = useMemo(() => initialState(dossier, today), [dossier, today]);
+  const pristine = useMemo(() => initialState(dossier, today, preset), [dossier, today, preset]);
   const [state, setState] = useState(() => {
     try {
-      const draft = JSON.parse(sessionStorage.getItem(draftKey));
+      // Ouvert depuis la fiche d'un mandant : on part de ce mandant, pas d'un brouillon antérieur.
+      const draft = !preset && JSON.parse(sessionStorage.getItem(draftKey));
       if (draft?.state) return draft.state;
     } catch {}
     return pristine;
   });
-  const [restored, setRestored] = useState(() => { try { return JSON.parse(sessionStorage.getItem(draftKey))?.at || ''; } catch { return ''; } });
+  const [restored, setRestored] = useState(() => { try { return !preset && JSON.parse(sessionStorage.getItem(draftKey))?.at || ''; } catch { return ''; } });
   const [files, setFiles] = useState([]);
   const [fileError, setFileError] = useState('');
   const [errors, setErrors] = useState({});
+  // Section affichée sur ordinateur (fiche sur un écran, sans défilement) ; les autres restent montées, donc rien n'est perdu.
+  const [step, setStep] = useState('general');
+  const goTo = id => {
+    setStep(id);
+    requestAnimationFrame(() => document.getElementById(`section-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  };
   const [submitted, setSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -124,9 +135,13 @@ export default function DossierForm({ data, settings, dossier, today, onSave, on
     setErrors(found);
     const first = Object.keys(found)[0];
     if (first) {
-      const target = document.getElementById(`f-${first}`) || document.getElementById(`section-${sectionOf[first]}`);
-      target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      target?.focus?.({ preventScroll: true });
+      // L'onglet du premier champ à corriger s'ouvre, puis le champ reçoit le focus.
+      setStep(sectionOf[first] || (first === 'email' ? 'parties' : 'general'));
+      requestAnimationFrame(() => {
+        const target = document.getElementById(`f-${first}`) || document.getElementById(`section-${sectionOf[first]}`);
+        target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        target?.focus?.({ preventScroll: true });
+      });
       return;
     }
     setSaving(true);
@@ -147,12 +162,16 @@ export default function DossierForm({ data, settings, dossier, today, onSave, on
   const describe = key => errors[key] ? `f-${key}-error` : undefined;
   const control = (key, extra = {}) => ({ id: `f-${key}`, value: values[key] ?? '', onChange: set(key), 'aria-invalid': Boolean(errors[key]), 'aria-describedby': describe(key), required: required.has(key), ...extra });
   const courts = [...new Set([...data.courts.filter(row => row.active !== false).map(row => row.nom), ...data.dossiers.map(row => row.tribunal)].filter(Boolean))];
-  const appealCourts = data.courts.filter(row => row.active !== false && row.type === 'محكمة الاستئناف').map(row => row.nom);
+  // Registre du cabinet d'abord, puis la carte judiciaire (décret 2.23.665) pour les juridictions qui n'y sont pas encore.
+  const mapCourts = allCourts.map(row => row.nom).filter(name => !courts.includes(name));
+  const appealCourts = [...new Set([...data.courts.filter(row => row.active !== false && row.type === 'محكمة الاستئناف').map(row => row.nom), ...allCourts.filter(row => row.type === 'محكمة الاستئناف').map(row => row.nom)])];
+  const conflicts = findConflicts(data, { client: clientMode === 'new' ? newClient.nom.trim() : values.client, adverse: adversaries.filter(name => name.trim()).join('\n'), dossierId: dossier?.id });
   const lawyers = [...new Set(data.dossiers.map(row => row.responsable).filter(Boolean))];
   const existingDocs = dossier ? data.documents.filter(row => row.dossier === dossier.id) : [];
   const title = dossier ? 'تعديل الملف' : 'ملف جديد';
 
-  return <form ref={formRef} className="case-form-page" lang="ar" dir="rtl" noValidate onSubmit={submit} aria-labelledby="case-form-title">
+  const stepIndex = sections.findIndex(([id]) => id === step);
+  return <form ref={formRef} className="case-form-page cf-fit" data-step={step} lang="ar" dir="rtl" noValidate onSubmit={submit} aria-labelledby="case-form-title">
     <header className="form-page-head">
       <div>
         <p className="eyebrow-ar">{dossier ? <>الملف <bdi dir="ltr">{dossier.reference || dossier.id}</bdi></> : 'الملفات القضائية'}</p>
@@ -160,8 +179,8 @@ export default function DossierForm({ data, settings, dossier, today, onSave, on
         <p className="form-page-lead">الحقول المعلَّمة بـ<abbr title="حقل إلزامي">*</abbr> إلزامية. تُحفظ مسودة تلقائيا في هذا المتصفح أثناء الكتابة.</p>
       </div>
       <nav className="form-sections" aria-label="أقسام النموذج">
-        {sections.map(([id, name, Icon], index) => <a key={id} href={`#section-${id}`} onClick={event => { event.preventDefault(); document.getElementById(`section-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}
-          data-invalid={sectionErrors(id) > 0}><span className="step-index">{sectionErrors(id) ? '!' : index + 1}</span><Icon size={16}/>{name}</a>)}
+        {sections.map(([id, name, Icon], index) => <a key={id} href={`#section-${id}`} onClick={event => { event.preventDefault(); goTo(id); }}
+          aria-current={step === id ? 'step' : undefined} data-invalid={sectionErrors(id) > 0}><span className="step-index">{sectionErrors(id) ? '!' : index + 1}</span><Icon size={16}/>{name}</a>)}
       </nav>
     </header>
 
@@ -170,7 +189,7 @@ export default function DossierForm({ data, settings, dossier, today, onSave, on
       <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setState(pristine); setRestored(''); setErrors({}); setSubmitted(false); }}>تجاهل المسودة</button>
     </div>}
 
-    <section id="section-general" className="form-section" tabIndex={-1} aria-labelledby="h-general">
+    <section id="section-general" className="form-section" data-active={step === 'general'} tabIndex={-1} aria-labelledby="h-general">
       <header><span className="step-index">1</span><div><h2 id="h-general">المعلومات العامة</h2><p>موضوع الملف ونوعه وحالته.</p></div></header>
       <div className="form-fields">
         <Field id="f-objet" text="موضوع الملف" required error={errors.objet} wide><input dir="auto" autoFocus={!dossier} placeholder="مثال: نزاع تجاري — تحصيل مستحقات" {...control('objet', { required: true })}/></Field>
@@ -198,7 +217,7 @@ export default function DossierForm({ data, settings, dossier, today, onSave, on
       </div>
     </section>
 
-    <section id="section-parties" className="form-section" tabIndex={-1} aria-labelledby="h-parties">
+    <section id="section-parties" className="form-section" data-active={step === 'parties'} tabIndex={-1} aria-labelledby="h-parties">
       <header><span className="step-index">2</span><div><h2 id="h-parties">الأطراف</h2><p>الموكل وصفته، ثم الخصوم. يمكن إضافة موكل جديد دون مغادرة الصفحة.</p></div></header>
       <div className="form-fields">
         {clientMode === 'existing' ? <Field id="f-client" text="الموكل" required={required.has('client')} error={errors.client} wide>
@@ -248,13 +267,14 @@ export default function DossierForm({ data, settings, dossier, today, onSave, on
           {errors.adversaire && <small id="f-adversaire-error" className="field-error"><AlertCircle size={14}/> {errors.adversaire}</small>}
         </div>
       </div>
+      {conflicts.length > 0 && <ConflictNotice conflicts={conflicts}/>}
     </section>
 
-    <section id="section-court" className="form-section" tabIndex={-1} aria-labelledby="h-court">
+    <section id="section-court" className="form-section" data-active={step === 'court'} tabIndex={-1} aria-labelledby="h-court">
       <header><span className="step-index">3</span><div><h2 id="h-court">الجهة القضائية</h2><p>المحكمة ومراجع الملف لديها.</p></div></header>
       <div className="form-fields">
         <Field id="f-tribunal" text="المحكمة" required={required.has('tribunal')} error={errors.tribunal} wide>
-          <input dir="auto" list="courts" placeholder="ابدأ الكتابة لاختيار محكمة من السجل" {...control('tribunal')}/><datalist id="courts">{courts.map(name => <option key={name} value={name}/>)}</datalist>
+          <input dir="auto" list="courts" placeholder="ابدأ الكتابة لاختيار محكمة من السجل أو من الخريطة القضائية" {...control('tribunal')}/><datalist id="courts">{[...courts, ...mapCourts].map(name => <option key={name} value={name}/>)}</datalist>
         </Field>
         <Field id="f-reference" text="رقم الملف بالمحكمة" required={required.has('reference')} error={errors.reference} hint="مثال: 2026/8201/1542">
           <input dir="ltr" className="ltr-value" autoComplete="off" {...control('reference')}/>
@@ -268,7 +288,7 @@ export default function DossierForm({ data, settings, dossier, today, onSave, on
       </div>
     </section>
 
-    <section id="section-files" className="form-section" tabIndex={-1} aria-labelledby="h-files">
+    <section id="section-files" className="form-section" data-active={step === 'files'} tabIndex={-1} aria-labelledby="h-files">
       <header><span className="step-index">4</span><div><h2 id="h-files">المرفقات</h2><p>الوثائق تُحفظ مع الملف عند الضغط على «حفظ الملف».</p></div></header>
       <div className={`dropzone${dragging ? ' is-dragging' : ''}`}
         onDragOver={event => { event.preventDefault(); setDragging(true); }} onDragLeave={() => setDragging(false)}
@@ -303,6 +323,10 @@ export default function DossierForm({ data, settings, dossier, today, onSave, on
             : dirty ? <span>تغييرات غير محفوظة{files.length > 0 && ` · ${files.length} مرفق`}</span>
             : <span className="state-ok"><Check size={16}/> لا توجد تغييرات</span>}
         </p>
+        <span className="cf-steps">
+          <button type="button" className="btn btn-secondary" disabled={stepIndex <= 0} onClick={() => goTo(sections[stepIndex - 1][0])}><ChevronRight size={16}/> السابق</button>
+          <button type="button" className="btn btn-secondary" disabled={stepIndex >= sections.length - 1} onClick={() => goTo(sections[stepIndex + 1][0])}>التالي <ChevronLeft size={16}/></button>
+        </span>
         <button type="button" className="btn btn-secondary" onClick={cancel} disabled={saving}>إلغاء</button>
         <button type="submit" className="btn btn-primary" disabled={saving} aria-keyshortcuts="Control+S"><Save size={18}/> {saving ? 'جارٍ الحفظ…' : 'حفظ الملف'}</button>
       </div>

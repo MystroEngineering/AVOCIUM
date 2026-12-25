@@ -49,34 +49,6 @@ export function Finance({ invoices, cases, grouped }) {
   </table></div>;
 }
 
-export function Calendar({ entries, weekly, onOpen }) {
-  const [anchor, setAnchor] = useState(dateToday);
-  const today = dateToday();
-  const monthStart = anchor.slice(0, 7) + '-01';
-  const origin = weekly ? anchor : monthStart;
-  const start = addDays(origin, -new Date(origin + 'T00:00:00Z').getUTCDay());
-  const dates = Array.from({ length: weekly ? 7 : 42 }, (_, index) => addDays(start, index));
-  function move(step) {
-    if (weekly) return setAnchor(addDays(anchor, 7 * step));
-    const date = new Date(monthStart + 'T00:00:00Z');
-    date.setUTCMonth(date.getUTCMonth() + step);
-    setAnchor(date.toISOString().slice(0, 10));
-  }
-  const title = new Intl.DateTimeFormat('ar-MA', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(anchor + 'T00:00:00Z'));
-  return <section className="office-calendar">
-    <div className="office-calendar-head"><button className="outline" aria-label="الفترة السابقة" onClick={() => move(-1)}><ChevronRight size={16}/></button>
-      <b>{weekly ? <bdi>{start} — {dates.at(-1)}</bdi> : title}</b>
-      <button className="outline" aria-label="الفترة التالية" onClick={() => move(1)}><ChevronLeft size={16}/></button></div>
-    <div className="office-calendar-scroll"><div className="office-calendar-grid">
-      {['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'].map(day => <b key={day}>{day}</b>)}
-      {dates.map(date => <div key={date} data-today={date === today}>
-        <span>{Number(date.slice(-2))}</span>
-        {entries.filter(row => row.date === date).map(row => <button key={row.id} onClick={() => onOpen(row)}>{row.heure && `${row.heure} · `}{row.objet || row.dossier}</button>)}
-      </div>)}
-    </div></div>
-  </section>;
-}
-
 export function Board({ entries, states, onOpen }) {
   return <div className="office-board">{states.map(([key, label]) => <section key={key}><h3>{label}</h3>
     {entries.filter(row => row.statut === key || (!row.statut && key === states[0][0])).map(row => <button key={row.id} className="outline" onClick={() => onOpen(row)}>{row.objet || row.dossier}</button>)}

@@ -2,15 +2,28 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Building2, Check, Database, Download, FileText, FolderCog, Landmark, Plus, RotateCcw, Trash2, Type } from 'lucide-react';
 import { caseFieldOptions, fontOptions, newSettingId, statusGroups } from './settings.js';
 import { courtTypes } from './office.js';
-import { languages } from './templates.js';
 
 const groups = [
   ['dossiers', 'الملفات', 'Dossiers', FolderCog, 'أنواع الملفات، الحالات والحقول الإلزامية'],
   ['juridictions', 'المحاكم', 'Juridictions', Landmark, 'سجل المحاكم المقترحة عند إدخال الملفات'],
   ['documents', 'الوثائق والنماذج', 'Documents et modèles', FileText, 'فئات الوثائق ونماذج المستندات'],
   ['apparence', 'المظهر', 'Apparence', Type, 'خط الواجهة المستعمل في جميع الشاشات'],
-  ['cabinet', 'المكتب والبيانات', 'Cabinet et données', Building2, 'العملة، التخزين، التصدير والاستعادة'],
+  ['cabinet', 'المكتب والبيانات', 'Cabinet et données', Building2, 'هوية المكتب، العملة، التخزين، التصدير والاستعادة'],
 ];
+
+/** Identité du cabinet, reprise dans l'en-tête des notes d'honoraires et dans les rappels WhatsApp. */
+const firmFields = [
+  ['nom', 'اسم المكتب', 'مكتب الأستاذ…', 'wide'], ['barreau', 'هيئة المحامين', 'الدار البيضاء'],
+  ['adresse', 'العنوان', '', 'wide'], ['telephone', 'الهاتف', '', '', 'tel', 'ltr'], ['email', 'البريد الإلكتروني', '', '', 'email', 'ltr'],
+  ['ice', 'ICE', '', '', 'text', 'ltr'], ['identifiantFiscal', 'التعريف الضريبي (IF)', '', '', 'text', 'ltr'], ['patente', 'رقم الضريبة المهنية (TP)', '', '', 'text', 'ltr'], ['rib', 'RIB', '', 'wide', 'text', 'ltr'],
+];
+function FirmForm({ firm, onChange }) {
+  return <section className="settings-card" aria-labelledby="firm-title">
+    <header><div><h3 id="firm-title">هوية المكتب</h3><p>تظهر في رأس بيان الأتعاب وفي رسائل التذكير بالجلسات.</p></div></header>
+    <div className="firm-grid">{firmFields.map(([key, text, placeholder, wide, type = 'text', dir = 'auto']) => <label key={key} className={wide ? 'wide' : ''}>
+      <span>{text}</span><input type={type} dir={dir} placeholder={placeholder} value={firm[key] || ''} onChange={event => onChange({ ...firm, [key]: event.target.value })}/></label>)}</div>
+  </section>;
+}
 
 /**
  * Éditeur d'une liste paramétrable : libellés arabe et français, activation, ordre.
@@ -102,17 +115,10 @@ export default function Settings({ data, settings, onSettings, onCourts, onTempl
       {group === 'documents' && <>
         <ListEditor title="فئات الوثائق" description="تُستعمل عند إرفاق الوثائق بالملفات." prefix="cat" unit="وثيقة" rows={settings.documentCategories} onChange={update('documentCategories')}
           usage={id => data.documents.filter(row => row.categorie === id).length}/>
+        {/* Les modèles se gèrent désormais dans la page « النماذج » (fusion), avec leur activation. */}
         <section className="settings-card" aria-labelledby="tpl-title">
-          <header><div><h3 id="tpl-title">نماذج المستندات</h3><p>يُحرَّر محتوى كل نموذج بالعربية والفرنسية والإنجليزية في محرر النماذج. النماذج المعطّلة تبقى محفوظة وتظهر في المحرر بعلامة «معطّل».</p></div>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={onOpenTemplates}><FileText size={16}/> فتح محرر النماذج</button></header>
-          <div className="table-wrap"><table className="settings-table">
-            <thead><tr><th scope="col">النموذج</th><th scope="col">النوع</th><th scope="col">اللغات المتوفرة</th><th scope="col">مفعّل</th></tr></thead>
-            <tbody>{data.templates.map(row => <tr key={row.id} data-inactive={row.active === false}>
-              <td dir="auto"><b>{row.nom}</b></td><td>{row.type}</td>
-              <td><div className="lang-chips">{languages.map(([key, name]) => <span key={key} lang={key} data-on={Boolean(row.content?.[key]?.trim())}>{name}</span>)}</div></td>
-              <td><label className="switch"><input type="checkbox" checked={row.active !== false} onChange={event => onTemplates(data.templates.map(item => item.id === row.id ? { ...item, active: event.target.checked } : item))}/><span className="sr-only">تفعيل {row.nom}</span><i aria-hidden="true"/></label></td>
-            </tr>)}</tbody>
-          </table></div>
+          <header><div><h3 id="tpl-title">النماذج</h3><p>{data.templates.length} نموذج، منها {data.templates.filter(row => row.active !== false).length} مفعّل. الإنشاء والتعديل والتفعيل والاستعمال تتم كلها في صفحة النماذج.</p></div>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={onOpenTemplates}><FileText size={16}/> فتح صفحة النماذج</button></header>
         </section>
       </>}
 
@@ -130,6 +136,7 @@ export default function Settings({ data, settings, onSettings, onCourts, onTempl
       </section>}
 
       {group === 'cabinet' && <>
+        <FirmForm firm={settings.cabinet || {}} onChange={cabinet => onSettings({ ...settings, cabinet })}/>
         <section className="settings-card">
           <header><div><h3>المكتب</h3><p>معلومات عامة عن هذه النسخة.</p></div></header>
           <dl className="settings-facts">

@@ -1,0 +1,108 @@
+/* Fiche dossier : jlsat du résumé (tous écrans) et mise en page « sur un écran » (bureau). Chargé après scroll.css. */
+
+/* ---------- Jlsat du résumé ---------- */
+.dd .dd-sub { font-size: 13px; font-weight: 600; color: var(--c-muted); margin: var(--s-4) 0 var(--s-2); }
+.dd-hearing-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.dd-hearing {
+  width: 100%; display: grid; grid-template-columns: 86px minmax(0, 1fr) auto; gap: 10px; align-items: center;
+  text-align: start; background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--r-md, 10px);
+  padding: 8px 10px; color: var(--c-ink); font: inherit; cursor: pointer;
+}
+.dd-hearing:hover { background: var(--c-surface-2); border-color: #cfd8e3; }
+.dd-hearing:focus-visible { outline: 3px solid var(--c-primary-soft); outline-offset: 1px; }
+.dd-hearing[data-state=Annulée] { opacity: .65; }
+.dd-hearing-date bdi { display: block; font-weight: 700; font-size: 14px; font-variant-numeric: tabular-nums; }
+.dd-hearing-date small, .dd-hearing-main small { display: block; color: var(--c-muted); font-size: 12px; }
+.dd-hearing-main { min-width: 0; }
+.dd-hearing-main :is(b, small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dd-hearing-main b { font-size: 14px; font-weight: 600; }
+.dd-hearing-main .dd-hearing-result { color: var(--c-text); white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.dd .dd-next { background: var(--c-primary-soft); border: 1px solid #c9dae8; border-radius: var(--r-lg, 12px); padding: 12px 14px; margin-bottom: 0; }
+.dd .dd-next[data-soon=true] { background: var(--c-warning-soft); border-color: #ecd6a6; }
+.dd .dd-next .dd-next-label { font-size: 12.5px; font-weight: 600; color: var(--c-ink); }
+.dd .dd-next strong { font-size: 18px; color: var(--c-ink); font-variant-numeric: tabular-nums; }
+
+/* ---------- Fiche sur un écran (bureau) : la page ne défile pas, seules les cartes longues défilent ---------- */
+@media (min-width: 1024px) and (min-height: 620px) {
+  .shell.arabic-shell .dd-fit {
+    height: calc(100dvh - var(--topbar-h, 64px)); display: flex; flex-direction: column; overflow: hidden;
+    padding-block: var(--s-4) var(--s-3);
+  }
+  .dd-fit > :not(.dd-panel) { flex-shrink: 0; }
+  .dd-fit > .dd-panel {
+    flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+    scrollbar-width: thin; scrollbar-color: var(--c-line) transparent; padding: 2px; margin: -2px;
+  }
+  .dd-fit > .dd-panel:has(> .dd-overview) { overflow: hidden; }
+  .shell.arabic-shell .dd-fit .dd-tabs { position: static; margin-bottom: var(--s-3); }
+
+  /* En-tête et chiffres clés resserrés */
+  .dd-fit .dd-head { gap: var(--s-2) var(--s-4); }
+  .dd-fit .dd-title h1 { font-size: clamp(20px, 1.9vw, 26px); line-height: 1.3; margin: 2px 0; }
+  .dd-fit .dd-parties { margin: 0; font-size: 14px; }
+  .dd-fit .dd-meta { font-size: 12.5px; }
+  .dd-fit .dd-actions :is(.primary, .outline, .danger) { padding-block: 8px; }
+  .dd-fit .keyfacts { margin: var(--s-3) 0; gap: var(--s-2); grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .dd-fit .keyfact-value { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dd-fit .dd-head { flex-wrap: nowrap; }
+  .dd-fit .dd-title { min-width: 0; }
+  .dd-fit .dd-title h1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dd-fit .dd-parties { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dd-fit .dd-actions { flex-wrap: nowrap; flex-shrink: 0; }
+  .dd-fit .keyfact { padding: 8px 12px; }
+  .dd-fit .keyfact-value { font-size: clamp(13.5px, 1.15vw, 15.5px); line-height: 1.4; }
+  .dd-fit .keyfact-sub { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* Résumé : trois colonnes à hauteur de l'écran */
+  .dd-fit .dd-overview { height: 100%; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, .9fr); gap: var(--s-3); align-items: stretch; }
+  .dd-fit .dd-col { display: flex; flex-direction: column; gap: var(--s-3); min-height: 0; min-width: 0; }
+  .dd-fit .dd-overview .dd-card { display: flex; flex-direction: column; min-height: 0; padding: var(--s-4); }
+  .dd-fit .dd-overview .dd-card > header { margin-bottom: var(--s-2); flex-shrink: 0; }
+  .dd-fit .dd-overview .dd-card > header h2 { font-size: 17px; }
+  .dd-fit .dd-overview .dd-card-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--c-line) transparent; }
+  .dd-fit .dd-overview .dd-grow { flex: 0 1 auto; }
+  .dd-fit .dd-overview .dd-hearings { flex: 1 1 auto; }
+  .dd-fit .dd-overview .dd-fixed { flex: 0 0 auto; }
+  .dd-fit .dd-info { gap: 8px 18px; }
+  .dd-fit .dd-info dd { font-size: 14px; }
+  .dd-fit .dd-description { margin: var(--s-3) 0 0; font-size: 14px; }
+  .dd-fit .dd-chain { margin-top: var(--s-3); }
+  .dd-fit .dd-stages { grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); row-gap: 4px; }
+  .dd-fit .dd-stages i { width: 20px; height: 20px; font-size: 11px; }
+  .shell.arabic-shell .dd-fit .dd-stages button { font-size: 11px; line-height: 1.35; gap: 3px; padding: 2px; }
+  .dd-fit .dd-money { margin: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 14px; }
+  .dd-fit .dd-money > div { font-size: 13px; flex-direction: column; gap: 0; }
+  .dd-fit .dd-money dd { font-size: 15px; white-space: nowrap; }
+  .dd-fit .dd-money dt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* Colonne de droite : chaque carte garde de quoi lire deux lignes ; en dernier recours la colonne défile. */
+  .dd-fit .dd-side { overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--c-line) transparent; padding: 2px; margin: -2px; }
+  .dd-fit .dd-side .dd-grow { flex: 1 1 0; min-height: 112px; }
+  .dd-fit .dd-feed li { padding-block: 6px; }
+}
+/* Bureau de moins de 1400 px : boutons secondaires réduits à leur icône (libellé en infobulle et pour les lecteurs d'écran). */
+@media (min-width: 1024px) and (max-width: 1399.98px) and (min-height: 620px) {
+  .dd-fit .dd-actions .outline { font-size: 0; gap: 0; width: 40px; height: 40px; padding: 0; }
+  .dd-fit .dd-actions .outline svg { width: 17px; height: 17px; }
+}
+/* Écrans de bureau peu hauts (768 px…) : chiffres clés sur une ligne, onglets plus fins. */
+@media (min-width: 1024px) and (min-height: 620px) and (max-height: 860px) {
+  .dd-fit .keyfact-sub { display: none; }
+  .dd-fit .keyfacts { margin: var(--s-2) 0; }
+  .dd-fit .keyfact { padding: 6px 12px; }
+  .dd-fit .keyfact .dd-status { padding-block: 0; }
+  .shell.arabic-shell .dd-fit .dd-tabs button { padding-block: 8px; }
+  .dd-fit .dd-title h1 { font-size: clamp(19px, 1.7vw, 23px); }
+}
+/* Écran bas mais large : résumé en trois colonnes, la page défile normalement. */
+@media (min-width: 1024px) and (max-height: 619.98px) {
+  .dd-fit .dd-overview { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, .9fr); }
+  .dd-fit .dd-col { display: grid; gap: var(--s-3); align-content: start; min-width: 0; }
+}
+@media (max-width: 1023.98px) {
+  .dd-fit .dd-overview { grid-template-columns: 1fr; }
+  .dd-fit .dd-col { display: grid; gap: var(--s-3); min-width: 0; }
+}
+@media print {
+  .shell.arabic-shell .dd-fit { height: auto; overflow: visible; display: block; }
+  .dd-fit > .dd-panel, .dd-fit .dd-card-body { overflow: visible !important; }
+}

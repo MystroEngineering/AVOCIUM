@@ -1,6 +1,8 @@
 export const courtTypes = ['المحكمة الابتدائية', 'محكمة الاستئناف', 'المحكمة التجارية', 'المحكمة الإدارية', 'محكمة النقض'];
 export const memoTypes = ['جوابية', 'افتتاحية', 'تعقيبية', 'تكميلية'];
-export const taskStates = ['نشطة', 'قيد الإنجاز', 'مكتملة'];
+export const taskStates = ['نشطة', 'قيد الإنجاز', 'مكتملة', 'ملغاة'];
+/** Une tâche ou un mémoire est ouvert tant qu'il n'est ni terminé ni annulé. */
+export const isOpenTask = row => !['مكتملة', 'ملغاة'].includes(row.statut);
 export const hearingTypes = ['جلسة', 'مرافعة', 'صلح', 'خبرة', 'نطق بالحكم'];
 export const documentTypes = ['مرفق', 'شكاية', 'حكم', 'عقد', 'وثيقة إثبات', 'مراسلة'];
 export const invoiceStates = ['مسودة', 'صادرة', 'ملغاة'];

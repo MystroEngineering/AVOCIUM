@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { config } from '../config';
+import { dateLocale } from '../notifications/fuseau';
 
 /** Élément observé sur la source externe pour une affaire (audience, décision, notification…). */
 export interface ElementExterne {
@@ -93,14 +94,65 @@ export class SimulateurMahakim implements SourceJudiciaire {
     return this.affaireFictive(requete);
   }
 
-  /** Affaire fictive stable dérivée de la référence (démonstration seulement). */
-  private affaireFictive(requete: RequeteAffaire): ElementExterne[] {
+  /** Aperçu du déroulé fictif à une date donnée (tests et démonstration). */
+  deroule(requete: RequeteAffaire, aujourdhui: string) {
+    return this.affaireFictive(requete, aujourdhui);
+  }
+
+  /**
+   * Affaire fictive dérivée de la référence (démonstration seulement), dans la forme d'un suivi réel du portail :
+   * dépôt de la requête, désignation du juge rapporteur, audiences successives avec leur résultat (renvois, expertise,
+   * mise en délibéré), jugement puis notification. Les dates sont fixées par la référence ; seul ce qui est échu à la
+   * date du jour est visible, plus la prochaine audience. L'affaire avance donc avec le temps comme une vraie : une
+   * audience passée reçoit son résultat (changement côté source) et la suivante apparaît (nouvelle audience à valider).
+   */
+  private affaireFictive(requete: RequeteAffaire, aujourdhui = dateLocale(new Date())): ElementExterne[] {
     const graine = parseInt(createHash('sha256').update(this.cle(requete)).digest('hex').slice(0, 6), 16);
-    const jour = (decalage: number) => new Date(Date.UTC(2026, 10, 1) + ((graine % 20) + decalage) * 86_400_000).toISOString().slice(0, 10);
-    return [
-      { cle: `${requete.reference}#A1`, type: 'AUDIENCE', date: jour(0), heure: '09:00', libelle: 'Audience (donnée fictive du simulateur)', details: { salle: `Salle ${(graine % 5) + 1}` } },
-      { cle: `${requete.reference}#A2`, type: 'AUDIENCE', date: jour(28), heure: '10:30', libelle: 'Audience de renvoi (donnée fictive du simulateur)', details: { salle: `Salle ${(graine % 5) + 1}` } },
+    const JOUR = 86_400_000;
+    const origine = Date.UTC(2026, 8, 1) + (graine % 40) * JOUR;
+    const jour = (decalage: number) => new Date(origine + decalage * JOUR).toISOString().slice(0, 10);
+    const ref = requete.reference;
+    const salle = `القاعة ${(graine % 6) + 1}`;
+    const heure = ['09:00', '09:30', '10:00', '10:30'][graine % 4];
+    const commun = { simulation: true, juridiction: requete.tribunal };
+    // Trois déroulés possibles : ordinaire, avec expertise, avec difficulté de convocation de la partie adverse.
+    const scenario = graine % 3;
+    const resultats = scenario === 1
+      ? ['تأخير لجواب المدعى عليه', 'الأمر بإجراء خبرة حسابية', 'تأخير للتعقيب على تقرير الخبرة', 'حجز الملف للمداولة']
+      : scenario === 2
+        ? ['تأخير لاستدعاء المدعى عليه', 'تأخير لجواب المدعى عليه', 'تأخير للتعقيب', 'حجز الملف للمداولة']
+        : ['تأخير لجواب المدعى عليه', 'تأخير للتعقيب', 'حجز الملف للمداولة'];
+
+    // Avant le dépôt de la requête, l'affaire n'existe pas encore sur la source.
+    if (jour(0) > aujourdhui) return [];
+    const elements: ElementExterne[] = [
+      { cle: `${ref}#DEPOT`, type: 'AUTRE', date: jour(0), libelle: 'إيداع المقال الافتتاحي وأداء الرسوم القضائية', details: { ...commun } },
     ];
+    if (jour(2) <= aujourdhui) elements.push({ cle: `${ref}#QM`, type: 'AUTRE', date: jour(2), libelle: 'تعيين القاضي المقرر', details: { ...commun } });
+    let date = 14;
+    let prochaine = false;
+    for (const [index, resultat] of resultats.entries()) {
+      const jourAudience = jour(date);
+      const passee = jourAudience < aujourdhui;
+      elements.push({
+        cle: `${ref}#J${index + 1}`, type: 'AUDIENCE', date: jourAudience, heure,
+        libelle: index === 0 ? 'جلسة إعداد القضية' : 'جلسة',
+        details: { ...commun, salle, ...(passee ? { resultat } : {}) },
+      });
+      if (!passee) { prochaine = true; break; }
+      if (resultat.includes('خبرة')) {
+        // Expertise : rapport déposé dix jours avant l'audience suivante, fixée huit semaines plus tard.
+        date += 56;
+        if (jour(date - 10) <= aujourdhui) elements.push({ cle: `${ref}#EXP`, type: 'EXPERTISE', date: jour(date - 10), libelle: 'إيداع تقرير الخبرة', details: { ...commun } });
+      } else date += 21;
+    }
+    if (!prochaine) {
+      // Après la mise en délibéré : jugement deux semaines plus tard, puis notification.
+      const jugement = date - 21 + 14;
+      if (jour(jugement) <= aujourdhui) elements.push({ cle: `${ref}#HKM`, type: 'DECISION', date: jour(jugement), libelle: 'صدور الحكم: الحكم على المدعى عليه بأداء المبلغ المطلوب مع الفوائد القانونية', details: { ...commun } });
+      if (jour(jugement + 25) <= aujourdhui) elements.push({ cle: `${ref}#TBL`, type: 'NOTIFICATION', date: jour(jugement + 25), libelle: 'تبليغ الحكم إلى المدعى عليه', details: { ...commun } });
+    }
+    return elements;
   }
 }
 

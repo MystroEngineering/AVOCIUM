@@ -1,6 +1,8 @@
 import { useState } from 'react';
-import { Archive, CalendarDays, FileText, FolderOpen, Gavel, LayoutGrid, List, Plus, Receipt, Search, Users } from 'lucide-react';
+import { BadgeCheck, Download, FolderOpen, Gavel, ListChecks, PenLine, Plus, Search, Send, X } from 'lucide-react';
 import { statusGroup, statusLabel, typeLabel } from './settings.js';
+import { adversaries, fileStatuses, label, levels, outcomes } from './caseModel.js';
+import { downloadCsv } from './locale.js';
 import './dossiers.css';
 
 export const labels = {
@@ -9,83 +11,106 @@ export const labels = {
   Commercial: 'تجاري', Social: 'اجتماعي', Famille: 'أسري', Administratif: 'إداري', Autre: 'أخرى',
 };
 
-
-const categories = [
-  ['all', 'جميع الملفات'], ['active', 'نشط'], ['pending', 'معلق'],
-  ['closed', 'مغلق'], ['archived', 'مؤرشف'],
-];
+const groups = [['all', 'الكل'], ['active', 'نشط'], ['pending', 'معلق'], ['closed', 'مغلق'], ['archived', 'مؤرشف']];
+/** Tuiles de suivi : les cinq étapes de travail d'un dossier en cours. */
+const tiles = [['preparation', PenLine], ['procedure', ListChecks], ['audience', Gavel], ['notification', Send], ['execution', BadgeCheck]];
 const formatDate = date => date ? date.split('-').reverse().join('/') : '—';
-const inDays = (date, today) => Math.round((new Date(date + 'T00:00:00Z') - new Date(today + 'T00:00:00Z')) / 86400000);
+const emptyFilters = { fileStatus: '', type: '', appeal: '', court: '', level: '', from: '', to: '' };
+const distinct = values => [...new Set(values.filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ar'));
 
-export default function Dossiers({ data, settings, today, onOpen, onCreate, onExport, selectedIds }) {
-  const group = status => statusGroup(settings, status);
-  const soon = date => Boolean(date) && date >= today && inDays(date, today) <= 7;
-  const [filter, setFilter] = useState(selectedIds ? 'no-hearing' : 'all');
+export default function Dossiers({ data, settings, today, onOpen, onCreate, selectedIds }) {
+  const [group, setGroup] = useState(selectedIds ? 'no-hearing' : 'all');
   const [query, setQuery] = useState('');
-  const [view, setView] = useState('cards');
-  const totals = { all: data.dossiers.length, active: 0, pending: 0, closed: 0, archived: 0 };
-  for (const dossier of data.dossiers) totals[group(dossier.statut)]++;
-  const available = selectedIds ? [...categories, ['no-hearing', 'دون جلسة قادمة']] : categories;
+  const [filters, setFilters] = useState(emptyFilters);
+  const set = key => event => setFilters(previous => ({ ...previous, [key]: event.target.value, ...(key === 'appeal' ? { court: '' } : {}) }));
+
+  // Prochaine audience (renvoi) et dernière décision de chaque dossier.
+  const rowsAll = data.dossiers.map(dossier => {
+    const next = data.audiences.filter(row => row.dossier === dossier.id && row.statut !== 'Annulée' && row.date >= today).map(row => row.date).sort()[0]
+      || (dossier.prochaine >= today ? dossier.prochaine : '');
+    const decision = (data.judgments || []).filter(row => row.dossier === dossier.id).sort((a, b) => (b.date || '').localeCompare(a.date || ''))[0]?.outcome;
+    return { ...dossier, next, decision, adverse: adversaries(dossier), fileStatus: dossier.fileStatus || 'preparation', level: dossier.level || 'premiere_instance' };
+  });
+  const groupOf = row => statusGroup(settings, row.statut);
+  const counts = Object.fromEntries(groups.map(([id]) => [id, id === 'all' ? rowsAll.length : rowsAll.filter(row => groupOf(row) === id).length]));
   const term = query.trim().toLocaleLowerCase();
-  const rows = data.dossiers.filter(dossier => (filter === 'all' || group(dossier.statut) === filter || (filter === 'no-hearing' && selectedIds?.includes(dossier.id)))
-    && [...Object.values(dossier), typeLabel(settings, dossier.type), statusLabel(settings, dossier.statut)]
-      .some(value => String(value ?? '').toLocaleLowerCase().includes(term)));
-  const open = dossier => <button className="case-open" onClick={() => onOpen(dossier)} aria-label={`فتح الملف ${dossier.objet || dossier.id}`}><FolderOpen size={16}/> فتح الملف</button>;
+  const rows = rowsAll.filter(row => (group === 'all' || groupOf(row) === group || (group === 'no-hearing' && selectedIds?.includes(row.id)))
+    && (!filters.fileStatus || row.fileStatus === filters.fileStatus)
+    && (!filters.type || row.type === filters.type)
+    && (!filters.appeal || row.appealCourt === filters.appeal)
+    && (!filters.court || row.tribunal === filters.court)
+    && (!filters.level || row.level === filters.level)
+    && (!filters.from || (row.ouverture || '') >= filters.from)
+    && (!filters.to || (row.ouverture || '') <= filters.to)
+    && (!term || [row.code, row.id, row.reference, row.theirRef, row.archiveRef, row.objet, row.client, ...row.adverse, row.tribunal, row.appealCourt, row.responsable]
+      .join(' ').toLocaleLowerCase().includes(term)));
+  const filtered = Object.values(filters).some(Boolean) || term || group !== 'all';
+  const appeals = distinct(rowsAll.map(row => row.appealCourt));
+  const courts = distinct(rowsAll.filter(row => !filters.appeal || row.appealCourt === filters.appeal).map(row => row.tribunal));
+  const types = distinct(rowsAll.map(row => row.type));
+  const ourRef = row => row.code || row.id;
 
-  return <section className="case-workspace" lang="ar" dir="rtl">
-    <div className="case-heading">
-      <div><h1>الملفات القضائية</h1><p>متابعة القضايا والجلسات والوثائق</p></div>
-      <button className="case-primary" onClick={onCreate}><Plus size={19}/> ملف جديد</button>
-    </div>
+  function exportCsv() {
+    downloadCsv('avocium-dossiers', [
+      ['مرجعنا', 'الموكل', 'الخصوم', 'النوع', 'رقم الملف', 'مرحلة التقاضي', 'القرار / النتيجة', 'وضعية الملف', 'المحكمة الابتدائية', 'محكمة الاستئناف', 'الجلسة المقبلة', 'المحامي المسؤول'],
+      ...rows.map(row => [ourRef(row), row.client, row.adverse.join(' / '), typeLabel(settings, row.type), row.reference, label(levels, row.level),
+        row.decision ? label(outcomes, row.decision) : '', label(fileStatuses, row.fileStatus), row.tribunal, row.appealCourt, row.next, row.responsable]),
+    ]);
+  }
 
-    <div className="case-metrics">
-      {categories.slice(0, 4).map(([id, label]) => <button key={id} className="case-metric"
-        data-tone={id} aria-pressed={filter === id} onClick={() => setFilter(id)}>
-        <span>{label}</span><strong>{totals[id]}</strong>
-      </button>)}
-    </div>
-
-    <div className="case-toolbar">
-      <label className="case-search"><Search size={18}/><input type="search" aria-label="بحث في الملفات"
-        placeholder="ابحث بالمرجع أو اسم الموكل أو المحكمة" value={query} onChange={event => setQuery(event.target.value)}/></label>
-      <div className="case-filters" role="group" aria-label="حالة الملف">
-        {available.map(([id, label]) => <button key={id} aria-pressed={filter === id} onClick={() => setFilter(id)}>
-          {id === 'archived' && <Archive size={15}/>}
-          {id === 'all' ? 'الكل' : label}{id === 'archived' && ` (${totals[id]})`}
-        </button>)}
+  return <section className="case-workspace dossiers-page" lang="ar" dir="rtl">
+    <div className="page-heading">
+      <div><h1>الملفات</h1><p><bdi>{rows.length} / {rowsAll.length}</bdi> ملف</p></div>
+      <div className="dossiers-actions">
+        <button className="outline" onClick={exportCsv}><Download size={16}/> CSV</button>
+        <button className="primary" onClick={onCreate}><Plus size={18}/> ملف جديد</button>
       </div>
-      <div className="case-view" role="group" aria-label="طريقة العرض">
-        <button aria-pressed={view === 'cards'} onClick={() => setView('cards')}><LayoutGrid size={16}/> بطاقات</button>
-        <button aria-pressed={view === 'table'} onClick={() => setView('table')}><List size={16}/> جدول</button>
-      </div>
     </div>
 
-    {rows.length === 0 ? <p className="case-empty" role="status">لا توجد ملفات مطابقة.</p>
-      : view === 'table' ? <div className="case-table"><table>
-        <thead><tr>{['رقم الملف', 'موضوع الملف', 'الموكل', 'المحكمة', 'الحالة', 'الجلسة المقبلة', ''].map((label, index) => <th key={index} scope="col">{label || <span className="sr-only">الإجراء</span>}</th>)}</tr></thead>
-        <tbody>{rows.map(d => <tr key={d.id}><td><b className="ref-value">{d.reference || d.code || d.id}</b>{d.reference && <small className="ref-value">{d.code || d.id}</small>}</td><td dir="auto"><b>{d.objet}</b></td><td dir="auto">{d.client}</td>
-          <td dir="auto">{d.tribunal || '—'}</td><td><span className="status" data-group={group(d.statut)}>{statusLabel(settings, d.statut)}</span></td><td><bdi dir="ltr" className="hearing-date" data-soon={soon(d.prochaine)}>{formatDate(d.prochaine)}</bdi></td><td>{open(d)}</td></tr>)}</tbody>
-      </table></div>
-      : <div className="case-grid">{rows.map(d => <article className="case-card" data-tone={group(d.statut)} key={d.id}>
-        <div className="case-card-meta"><span className="case-card-ref">رقم الملف <bdi dir="ltr">{d.reference || d.code || d.id}</bdi></span><span>{statusLabel(settings, d.statut)}</span></div>
-        <h2 dir="auto">{d.objet}</h2>
-        {d.description && <p className="case-description" dir="auto">{d.description}</p>}
-        {d.type && <span className="case-type">{typeLabel(settings, d.type)}</span>}
-        <div className="case-details">
-          <div><Users size={16}/><bdi>{d.client || '—'}</bdi></div>
-          <div><Gavel size={16}/><bdi>{d.tribunal || '—'}</bdi></div>
-          <div data-soon={soon(d.prochaine)}><CalendarDays size={16}/><span>الجلسة المقبلة: <bdi dir="ltr">{formatDate(d.prochaine)}</bdi></span></div>
-        </div>
-        <footer>
-          <div className="case-counts">
-            {[[CalendarDays, 'audiences', 'الجلسات'], [FileText, 'documents', 'الوثائق'], [Receipt, 'factures', 'الفواتير']].map(([Icon, key, label]) => {
-              const count = data[key].filter(item => item.dossier === d.id).length;
-              return <span key={key} title={label} aria-label={`${label}: ${count}`}><Icon size={14}/> {count}</span>;
-            })}
-          </div>
-          {open(d)}
-        </footer>
-      </article>)}</div>}
-    <div className="case-bottom"><span role="status">{rows.length} من {totals.all} ملفات</span><button onClick={onExport}>تصدير CSV</button></div>
+    <div className="file-tiles">{tiles.map(([id, Icon]) => <button key={id} data-status={id} aria-pressed={filters.fileStatus === id}
+      onClick={() => setFilters(previous => ({ ...previous, fileStatus: previous.fileStatus === id ? '' : id }))}>
+      <span className="file-tile-icon"><Icon size={17}/></span>
+      <span><small>{label(fileStatuses, id)}</small><strong>{rowsAll.filter(row => row.fileStatus === id).length}</strong></span>
+    </button>)}</div>
+
+    <div className="case-pills" role="group" aria-label="حالة الملف">
+      {[...groups, ...(selectedIds ? [['no-hearing', 'دون جلسة قادمة']] : [])].map(([id, name]) => <button key={id} aria-pressed={group === id} onClick={() => setGroup(id)}>
+        {name} <span>{id === 'no-hearing' ? selectedIds.length : counts[id]}</span></button>)}
+    </div>
+
+    <div className="case-filters-row">
+      <label className="search case-filter-search"><Search size={17}/><input type="search" aria-label="بحث في الملفات" value={query} onChange={event => setQuery(event.target.value)}
+        placeholder="مرجع، رقم الملف، الموكل، الخصم، المحكمة…"/></label>
+      <select aria-label="النوع" value={filters.type} onChange={set('type')}><option value="">النوع</option>{types.map(id => <option key={id} value={id}>{typeLabel(settings, id)}</option>)}</select>
+      <select aria-label="محكمة الاستئناف" value={filters.appeal} onChange={set('appeal')}><option value="">محكمة الاستئناف</option>{appeals.map(name => <option key={name}>{name}</option>)}</select>
+      <select aria-label="المحكمة الابتدائية" value={filters.court} onChange={set('court')}><option value="">المحكمة</option>{courts.map(name => <option key={name}>{name}</option>)}</select>
+      <select aria-label="مرحلة التقاضي" value={filters.level} onChange={set('level')}><option value="">مرحلة التقاضي</option>{levels.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select>
+      <select aria-label="وضعية الملف" value={filters.fileStatus} onChange={set('fileStatus')}><option value="">وضعية الملف</option>{fileStatuses.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select>
+      <label className="case-date">من<input type="date" value={filters.from} onChange={set('from')}/></label>
+      <label className="case-date">إلى<input type="date" value={filters.to} onChange={set('to')}/></label>
+      {filtered && <button className="outline case-reset" onClick={() => { setFilters(emptyFilters); setQuery(''); setGroup('all'); }}><X size={15}/> مسح</button>}
+    </div>
+
+    <div className="case-list">{rows.length === 0
+      ? <div className="case-empty" role="status"><FolderOpen size={26}/><p>{rowsAll.length ? 'لا توجد ملفات مطابقة.' : 'لا توجد ملفات بعد.'}</p>
+        {!rowsAll.length && <button className="primary" onClick={onCreate}><Plus size={18}/> ملف جديد</button>}</div>
+      : <div className="case-table"><table>
+        <thead><tr>{['مرجعنا', 'الموكل', 'الطرف الخصم', 'النوع', 'رقم الملف', 'مرحلة التقاضي', 'القرار / النتيجة', 'الجلسة المقبلة', 'وضعية الملف', 'المحامي المسؤول'].map(name => <th key={name} scope="col">{name}</th>)}</tr></thead>
+        <tbody>{rows.map(row => <tr key={row.id} onClick={() => onOpen(row)} data-closed={['closed', 'archived'].includes(groupOf(row))}>
+          <td><button className="case-ref" onClick={event => { event.stopPropagation(); onOpen(row); }} aria-label={`فتح الملف ${row.objet || ourRef(row)}`}><bdi dir="ltr">{ourRef(row)}</bdi></button>
+            {row.objet && <small dir="auto">{row.objet}</small>}</td>
+          <td><span dir="auto" className="case-ellipsis">{row.client || '—'}</span></td>
+          <td className="case-muted"><span dir="auto" className="case-ellipsis">{row.adverse[0] || '—'}{row.adverse.length > 1 && ' +' + (row.adverse.length - 1)}</span></td>
+          <td>{row.type ? typeLabel(settings, row.type) : '—'}</td>
+          <td className="case-muted"><bdi dir="ltr">{row.reference || '—'}</bdi></td>
+          <td>{label(levels, row.level)}</td>
+          <td className="case-muted">{row.decision ? label(outcomes, row.decision) : '—'}</td>
+          <td>{row.next ? <bdi dir="ltr">{formatDate(row.next)}</bdi> : <span className="case-faint">—</span>}</td>
+          <td><span className="file-badge" data-status={row.fileStatus}>{label(fileStatuses, row.fileStatus)}</span>
+            {groupOf(row) !== 'active' && <small className="case-muted">{statusLabel(settings, row.statut)}</small>}</td>
+          <td className="case-muted"><span dir="auto" className="case-ellipsis">{row.responsable || '—'}</span></td>
+        </tr>)}</tbody>
+      </table></div>}
+    </div>
   </section>;
 }

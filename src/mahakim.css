@@ -1,0 +1,29 @@
+/* Aide au suivi sur mahakim.ma (fiche du dossier et onglet des procédures). */
+.mk { display: grid; gap: var(--s-2, 8px); }
+.mk-parts { display: flex; flex-wrap: wrap; gap: 6px; }
+.mk-part {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 10px;
+  border: 1px solid var(--c-line); border-radius: 8px; background: var(--c-surface); color: var(--c-ink);
+  font: inherit; font-size: 13px; cursor: pointer;
+}
+.mk-part span { color: var(--c-muted); }
+.mk-part bdi { font-weight: 700; font-variant-numeric: tabular-nums; }
+.mk-part svg { color: var(--c-muted); }
+.mk-part:hover { border-color: var(--c-primary); }
+.mk-part:hover svg { color: var(--c-primary); }
+.mk-part:focus-visible { outline: 2px solid var(--c-primary); outline-offset: 2px; }
+.mk-muted { margin: 0; color: var(--c-muted); font-size: 12.5px; line-height: 1.6; }
+.mk-warning { margin: 0; padding: 6px 10px; border-radius: 8px; background: var(--c-warning-soft); font-size: 13px; }
+.mk-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.mk-actions .outline { min-height: 34px; }
+
+/* Bouton discret à côté du numéro du dossier, dans les informations clés de la fiche. */
+.keyfact .mk-inline {
+  display: inline-grid; place-items: center; width: 26px; height: 26px; margin-inline-start: 6px; padding: 0;
+  border: 1px solid var(--c-line); border-radius: 6px; background: var(--c-surface); color: var(--c-primary);
+  vertical-align: middle; cursor: pointer;
+}
+.keyfact .mk-inline:hover { background: var(--c-primary-soft); }
+.keyfact .mk-inline:focus-visible { outline: 2px solid var(--c-primary); outline-offset: 2px; }
+.keyfact-value:has(.mk-inline) { display: flex; align-items: center; }
+@media print { .mk-actions, .keyfact .mk-inline { display: none; } }

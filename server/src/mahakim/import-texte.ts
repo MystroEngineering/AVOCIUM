@@ -47,6 +47,11 @@ const ANNEE = (valeur: string) => /^\d{4}$/.test(valeur) && Number(valeur) >= 19
 export function normaliserReference(reference: string | null | undefined) {
   if (!reference) return null;
   const parties = normaliserTexte(reference).match(/\d+/g);
+  // Forme complète du portail : année + code (4 chiffres) + numéro, sans séparateur (2025 + 1201 + 123 → 20251201123).
+  if (parties?.length === 1 && parties[0].length >= 9 && parties[0].length <= 15 && ANNEE(parties[0].slice(0, 4))) {
+    const [complet] = parties;
+    return [complet.slice(8), complet.slice(4, 8), complet.slice(0, 4)].map(part => String(Number(part))).join('/');
+  }
   if (!parties || parties.length < 2) return null;
   const ordre = parties.length === 3 && ANNEE(parties[0]) && !ANNEE(parties[2]) ? [...parties].reverse() : parties;
   return ordre.map(part => String(Number(part))).join('/');
@@ -58,7 +63,7 @@ const HEURE = /(?<![\d/.-])([01]?\d|2[0-3])\s?[:h]\s?([0-5]\d)(?![\d/])/;
  * Numéro de dossier marocain : numéro / code de la catégorie (3 à 4 chiffres, ex. 1201) / année, ou année / code / numéro.
  * Le code central de 3 ou 4 chiffres le distingue d'une date (jour ou mois sur 1 ou 2 chiffres).
  */
-const REFERENCE = /(?<![\d/])(?:\d{1,7}\s*\/\s*\d{3,4}\s*\/\s*\d{4}|\d{4}\s*\/\s*\d{3,4}\s*\/\s*\d{1,7})(?![\d/])/g;
+const REFERENCE = /(?<![\d/])(?:\d{1,7}\s*\/\s*\d{3,4}\s*\/\s*\d{4}|\d{4}\s*\/\s*\d{3,4}\s*\/\s*\d{1,7}|(?:19|20)\d{2}\d{4}\d{1,7})(?![\d/])/g;
 const TRIBUNAL = /(المحكمة\s+(?:الابتدائية|التجارية|الإدارية|الادارية|الزجرية|الاجتماعية)[^\t|\n]*|محكمة\s+(?:الاستئناف|الإستئناف|النقض)[^\t|\n]*|مركز\s+القاضي\s+المقيم[^\t|\n]*)/;
 
 /** Libellés de champs et d'en-têtes de tableau du portail, retirés des cellules. */

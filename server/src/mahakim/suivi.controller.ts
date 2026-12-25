@@ -21,7 +21,8 @@ const rattachement = z.object({ lieAId: uuid }).strict();
 /** Texte du résultat de suivi copié depuis le portail ; analysé en mémoire, jamais conservé. */
 const texteCopie = z.object({ texte: z.string().trim().min(1, 'Collez le texte du résultat.').max(TEXTE_MAX + 10_000) }).strict();
 const importConfirme = z.object({ texte: texteCopie.shape.texte, confirme: z.literal(true, { message: 'Confirmez que le résultat correspond au dossier, à la juridiction et au niveau affichés.' }) }).strict();
-const PORTAIL = 'https://www.mahakim.ma/';
+/** Page publique de suivi des dossiers : l'avocat y fait lui-même la recherche (l'API interne du portail n'est pas utilisée). */
+const PORTAIL = 'https://www.mahakim.ma/suivi/dossier-suivi';
 const listeDivergences = z.object({ statut: z.enum(['A_TRAITER', 'ACCEPTEE', 'REJETEE']).default('A_TRAITER'), dossierId: uuid.optional() });
 
 type SuiviRow = Prisma.SuiviJudiciaireGetPayload<{}>;

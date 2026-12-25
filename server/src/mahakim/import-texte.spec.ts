@@ -99,5 +99,10 @@ describe('import du texte copié depuis le portail (analyse locale)', () => {
     const inverse = analyserTexteMahakim('رقم الملف : 2026/8221/69902\n12/10/2026\tجلسة\tتأخير');
     expect(inverse.reference).toBe('69902/8221/2026');
     expect(inverse.elements.map(element => element.cle)).toEqual(['AUDIENCE:2026-10-12:1', 'AUTRE:2026-10-12:1']);
+    // Numéro complet du portail (année + code + numéro, sans séparateur) : même forme normalisée.
+    expect(normaliserReference('20251201123')).toBe('123/1201/2025');
+    expect(analyserTexteMahakim('رقم الملف : 20268221069902\n12/10/2026\tجلسة\tتأخير').reference).toBe('69902/8221/2026');
+    // Un nombre qui ne commence pas par une année n'est pas pris pour un numéro de dossier.
+    expect(normaliserReference('12345678901')).toBe(null);
   });
 });

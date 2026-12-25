@@ -5,6 +5,8 @@ import { formatDay, formatMoment } from './caseModel.js';
 import {
   age, explication, fraicheurs, motifs, niveaux, nomDe, origine, originesSynchro, resultatsSynchro, sources, statutsAudience, statutsEcheance, typesFait, voie, voies,
 } from './judiciaireLabels.js';
+import { MAHAKIM_SUIVI_URL, partiesDossier } from './mahakim.js';
+import { suivreSurMahakim } from './MahakimSuivi.jsx';
 import './judiciaire.css';
 
 /**
@@ -151,7 +153,7 @@ export function Divergences({ rows, notify, onDone, labelFor }) {
   </li>)}</ul>;
 }
 
-const PORTAIL_MAHAKIM = 'https://www.mahakim.ma/';
+const PORTAIL_MAHAKIM = MAHAKIM_SUIVI_URL;
 
 /**
  * Import du résultat de suivi copié depuis mahakim.ma (JUD-03). L'avocat consulte lui-même le portail ; le texte collé
@@ -184,7 +186,7 @@ function ImportMahakim({ procedure, portail, act, onClose }) {
   return <section className="jd-form jd-import" aria-label="استيراد من mahakim.ma">
     <h3>استيراد من mahakim.ma</h3>
     <ol className="jd-steps">
-      <li>افتح <a href={portail} target="_blank" rel="noopener noreferrer">mahakim.ma</a> ثم «تتبع الملفات»، وابحث عن الملف <bdi dir="ltr">{procedure.referenceJudiciaire || '—'}</bdi> لدى {procedure.juridiction || '—'}.</li>
+      <li>افتح <a href={portail} target="avocium-mahakim" rel="noopener noreferrer">صفحة تتبع الملفات على mahakim.ma</a>، وابحث عن الملف <bdi dir="ltr">{procedure.referenceJudiciaire || '—'}</bdi>{partiesDossier(procedure.referenceJudiciaire) && <> (الرقم الكامل <bdi dir="ltr">{partiesDossier(procedure.referenceJudiciaire).complet}</bdi>)</>} لدى {procedure.juridiction || '—'}.</li>
       <li>حدد كل نص النتيجة (Ctrl+A) وانسخه (Ctrl+C).</li>
       <li>ألصقه هنا ثم اضغط «تحليل النص»، وراجع ما تم التعرف عليه قبل الاستيراد.</li>
     </ol>
@@ -283,7 +285,8 @@ export default function Judiciaire({ dossier, data, today, notify, onChanged }) 
     const importOuvert = open === `import-${row.id}`;
     const portail = source?.portail || PORTAIL_MAHAKIM;
     const copier = async () => {
-      try { await navigator.clipboard.writeText(row.referenceJudiciaire); notify('نُسخ رقم الملف. ألصقه في خانة البحث على mahakim.ma.'); }
+      const complet = partiesDossier(row.referenceJudiciaire)?.complet;
+      try { await navigator.clipboard.writeText(complet || row.referenceJudiciaire); notify(complet ? `نُسخ الرقم الكامل ${complet} (السنة + الرمز + الرقم). ألصقه في خانة البحث على mahakim.ma.` : 'نُسخ رقم الملف. ألصقه في خانة البحث على mahakim.ma.'); }
       catch { notify('تعذر النسخ التلقائي؛ انسخ الرقم يدويا.'); }
     };
     const etat = !automatique ? 'الاتصال الآلي ببوابة محاكم في انتظار الترخيص. يبقى الاستيراد اليدوي متاحا.'
@@ -301,7 +304,7 @@ export default function Judiciaire({ dossier, data, today, notify, onChanged }) 
       {automatique && detail?.derniereErreur && <p className="jd-muted">محاولات فاشلة متتالية: {detail.echecsConsecutifs} — المحاولة التالية {formatMoment(detail.prochainEssai)}. البيانات المسجلة محفوظة، ويمكن الاستيراد اليدوي.</p>}
       {!pret && <p className="jd-warning">أدخل رقم الملف الكامل والمحكمة لهذه الدرجة لتتبعها على محاكم.</p>}
       <div className="jd-row-actions">
-        <a className="outline" href={portail} target="_blank" rel="noopener noreferrer"><ExternalLink size={15}/> فتح mahakim.ma</a>
+        <button className="outline" onClick={() => suivreSurMahakim(row.referenceJudiciaire, notify)}><ExternalLink size={15}/> تتبع على mahakim.ma</button>
         {row.referenceJudiciaire && <button className="outline" onClick={copier}><Copy size={15}/> نسخ رقم الملف</button>}
         <button className="outline" aria-expanded={importOuvert} onClick={() => setOpen(importOuvert ? '' : `import-${row.id}`)}><ClipboardPaste size={15}/> استيراد من mahakim.ma</button>
         {automatique && detail?.actif && <button className="outline" onClick={() => act(() => api.post(`/procedures/${row.id}/suivi/synchronisation`, {}), result => ({

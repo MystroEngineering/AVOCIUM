@@ -1,21 +1,24 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useHorizontalScroller } from './scrolling.jsx';
 import {
-  BookOpen, CalendarDays, Check, Copy, Download, FileText, Gavel, GitBranch, Hammer, Hash,
+  BookOpen, CalendarDays, Check, Copy, Download, ExternalLink, FileText, Gavel, GitBranch, Hammer, Hash,
   Lock, MessageCircle, Pencil, Plus, Receipt, Save, Scale, Trash2, Unlock, User, UserCheck, X,
 } from 'lucide-react';
 import { statusLabel, typeLabel } from './settings.js';
 import { money } from './locale.js';
-import { billable } from './office.js';
+import { billable, isOpenTask } from './office.js';
 import {
   activityKinds, adversaries, caseLevel, caseStage, clientRoles, fileStatuses, formatDay, formatMoment,
   itemLevel, label, levels, newId, opposingRole, outcomes, stages, whatsappLink,
 } from './caseModel.js';
 import { serverMode } from './api.js';
 import Judiciaire, { EcheancesApercu } from './Judiciaire.jsx';
+import MahakimSuivi, { suivreSurMahakim } from './MahakimSuivi.jsx';
 import './dossier-detail.css';
 
 const subKinds = [['appel', 'استئناف'], ['cassation', 'نقض'], ['execution', 'تنفيذ'], ['parallele', 'مسطرة موازية']];
 const levelFiltered = ['hearings', 'tasks', 'documents', 'expenses', 'notes', 'motions'];
+const hearingStates = { Programmée: 'مبرمجة', Reportée: 'مؤجلة', Tenue: 'منعقدة', Annulée: 'ملغاة' };
 
 function Dialog({ title, fields, initial = {}, onSubmit, onClose }) {
   const [values, setValues] = useState(initial);
@@ -51,7 +54,7 @@ function Dialog({ title, fields, initial = {}, onSubmit, onClose }) {
 function Card({ title, icon: Icon, action, children, className = '' }) {
   return <section className={`dd-card ${className}`}>
     <header>{Icon && <Icon size={17}/>}<h2>{title}</h2>{action}</header>
-    {children}
+    <div className="dd-card-body">{children}</div>
   </section>;
 }
 
@@ -80,6 +83,30 @@ function Entries({ title, rows, placeholder, onAdd, onDelete, dossier }) {
 
 export default function DossierDetail({ data, settings, dossier, today, update, notify, onOpenCase, onEdit, onAdd, onEditRow, onDeleteRow, onDeleteCase, onDownload, onReload }) {
   const [tab, setTab] = useState('overview');
+  // Changement d'onglet : si la barre d'onglets est collée en haut, la page remonte à son emplacement pour que
+  // le nouvel onglet commence en haut de l'écran ; l'onglet choisi reste visible dans la barre.
+  const tabsRef = useRef(null);
+  const panelRef = useRef(null);
+  const tabsAnchor = useRef(null);
+  const firstTab = useRef(true);
+  useHorizontalScroller(tabsRef);
+  useEffect(() => {
+    if (firstTab.current) { firstTab.current = false; return; }
+    if (panelRef.current) panelRef.current.scrollTop = 0;
+    const anchor = tabsAnchor.current;
+    const bar = document.querySelector('.arabic-shell .topbar');
+    if (anchor) {
+      const top = anchor.getBoundingClientRect().top + window.scrollY - (bar?.getBoundingClientRect().height || 0);
+      if (window.scrollY > top) window.scrollTo(0, Math.max(0, top));
+    }
+    const active = tabsRef.current?.querySelector('[aria-selected=true]');
+    if (active && tabsRef.current) {
+      const box = tabsRef.current.getBoundingClientRect();
+      const rect = active.getBoundingClientRect();
+      if (rect.left < box.left) tabsRef.current.scrollLeft -= box.left - rect.left + 24;
+      else if (rect.right > box.right) tabsRef.current.scrollLeft += rect.right - box.right + 24;
+    }
+  }, [tab]);
   const [levelFilter, setLevelFilter] = useState('all');
   const [taskView, setTaskView] = useState('todo');
   const [dialog, setDialog] = useState(null);
@@ -108,7 +135,9 @@ export default function DossierDetail({ data, settings, dossier, today, update, 
   const parent = data.dossiers.find(row => row.id === dossier.parent);
   const client = data.clients.find(row => row.nom === dossier.client);
   const nextHearing = [...hearings].reverse().find(row => row.date >= today && row.statut !== 'Annulée');
-  const openTasks = tasks.filter(row => row.statut !== 'مكتملة');
+  const upcomingHearings = [...hearings].reverse().filter(row => row.date >= today && row.statut !== 'Annulée');
+  const pastHearings = hearings.filter(row => !(row.date >= today && row.statut !== 'Annulée'));
+  const openTasks = tasks.filter(isOpenTask);
   const taskGroups = {
     todo: openTasks.filter(row => !row.date || row.date >= today),
     late: openTasks.filter(row => row.date && row.date < today),
@@ -233,7 +262,7 @@ export default function DossierDetail({ data, settings, dossier, today, update, 
   ];
   const chain = [parent, dossier, ...children].filter(Boolean);
 
-  return <section className="case-workspace dd" lang="ar" dir="rtl">
+  return <section className="case-workspace dd dd-fit" lang="ar" dir="rtl">
     <div className="dd-head">
       <div className="dd-title">
         <div className="dd-meta">
@@ -251,20 +280,21 @@ export default function DossierDetail({ data, settings, dossier, today, update, 
       </div>
       <div className="dd-actions">
         {!closed && <button className="primary" onClick={addHearing}><CalendarDays size={17}/> إضافة جلسة</button>}
-        <button className="outline" onClick={() => onEdit(dossier)}><Pencil size={16}/> تعديل</button>
-        {!closed && <button className="outline" onClick={() => setDialog('judgment')}><Gavel size={16}/> تسجيل حكم</button>}
-        {!closed && level === 'premiere_instance' && judgments.length > 0 && <button className="outline" onClick={() => createSubCase('appel')}><GitBranch size={16}/> الطعن بالاستئناف</button>}
-        {!closed && level === 'appel' && judgments.length > 0 && <button className="outline" onClick={() => createSubCase('cassation')}><Scale size={16}/> الطعن بالنقض</button>}
-        {!closed && judgments.length > 0 && stage !== 'execution' && <button className="outline" onClick={() => setDialog('exec')}><Hammer size={16}/> الانتقال إلى التنفيذ</button>}
-        {closed ? <button className="outline" onClick={() => patch({ stage: 'instruction', statut: 'En cours', fileStatus: 'audience', closedAt: '', closeReason: '', result: '' }, 'إعادة فتح الملف')}><Unlock size={16}/> إعادة الفتح</button>
-          : <button className="outline" onClick={() => setDialog('close')}><Lock size={16}/> إغلاق الملف</button>}
+        <button className="outline" title="تعديل" onClick={() => onEdit(dossier)}><Pencil size={16}/> تعديل</button>
+        {!closed && <button className="outline" title="تسجيل حكم" onClick={() => setDialog('judgment')}><Gavel size={16}/> تسجيل حكم</button>}
+        {!closed && level === 'premiere_instance' && judgments.length > 0 && <button className="outline" title="الطعن بالاستئناف" onClick={() => createSubCase('appel')}><GitBranch size={16}/> الطعن بالاستئناف</button>}
+        {!closed && level === 'appel' && judgments.length > 0 && <button className="outline" title="الطعن بالنقض" onClick={() => createSubCase('cassation')}><Scale size={16}/> الطعن بالنقض</button>}
+        {!closed && judgments.length > 0 && stage !== 'execution' && <button className="outline" title="الانتقال إلى التنفيذ" onClick={() => setDialog('exec')}><Hammer size={16}/> الانتقال إلى التنفيذ</button>}
+        {closed ? <button className="outline" title="إعادة الفتح" onClick={() => patch({ stage: 'instruction', statut: 'En cours', fileStatus: 'audience', closedAt: '', closeReason: '', result: '' }, 'إعادة فتح الملف')}><Unlock size={16}/> إعادة الفتح</button>
+          : <button className="outline" title="إغلاق الملف" onClick={() => setDialog('close')}><Lock size={16}/> إغلاق الملف</button>}
         <button className="danger dd-delete" aria-label="حذف الملف" onClick={() => onDeleteCase(dossier)}><Trash2 size={16}/></button>
       </div>
     </div>
 
     <dl className="keyfacts" aria-label="المعلومات الأساسية للملف">
       <div className="keyfact"><dt><Hash size={15} aria-hidden="true"/> رقم الملف بالمحكمة</dt>
-        <dd><span className="keyfact-value"><bdi dir="ltr">{dossier.reference || '—'}</bdi></span><span className="keyfact-sub">{dossier.tribunal || 'المحكمة غير محددة'}</span></dd></div>
+        <dd><span className="keyfact-value"><bdi dir="ltr">{dossier.reference || '—'}</bdi>
+          {dossier.reference && <button type="button" className="mk-inline" title="تتبع الملف على mahakim.ma" aria-label="تتبع الملف على mahakim.ma" onClick={() => suivreSurMahakim(dossier.reference, notify)}><ExternalLink size={14}/></button>}</span><span className="keyfact-sub">{dossier.tribunal || 'المحكمة غير محددة'}</span></dd></div>
       <div className="keyfact"><dt><User size={15} aria-hidden="true"/> الموكل</dt>
         <dd><span className="keyfact-value" dir="auto">{dossier.client || '—'}</span><span className="keyfact-sub">{label(clientRoles, dossier.clientRole)}{client?.telephone && <> · <bdi dir="ltr">{client.telephone}</bdi></>}</span></dd></div>
       <div className="keyfact"><dt><FileText size={15} aria-hidden="true"/> وضعية الملف</dt>
@@ -282,23 +312,32 @@ export default function DossierDetail({ data, settings, dossier, today, update, 
 
     {closed && <div className="dd-closed"><Lock size={16}/> ملف مغلق — {formatDay(dossier.closedAt)}{dossier.closeReason && ` · ${dossier.closeReason}`} {dossier.result && <Badge tone={dossier.result}>{label(outcomes, dossier.result)}</Badge>}</div>}
 
-    <nav className="dd-tabs" role="tablist" aria-label="أقسام الملف">
+    <div className="dd-tabs-anchor" ref={tabsAnchor} aria-hidden="true"/>
+    <nav className="dd-tabs" role="tablist" aria-label="أقسام الملف" ref={tabsRef}>
       {tabs.map(([id, name, count]) => <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>
         {name}{count > 0 && <span>{count}</span>}
       </button>)}
     </nav>
 
+    <div className="dd-panel" role="tabpanel" ref={panelRef} aria-label={tabs.find(([id]) => id === tab)?.[1]}>
     {levelFiltered.includes(tab) && <div className="dd-levels" role="group" aria-label="الدرجة">
       {[['all', 'الكل'], ...levels].map(([id, name]) => <button key={id} aria-pressed={levelFilter === id} onClick={() => setLevelFilter(id)}>{name}</button>)}
     </div>}
 
     {tab === 'overview' && <div className="dd-overview">
-      <div className="dd-main">
-        <Card title="معلومات الملف">
+      <div className="dd-col dd-main">
+        <Card title="معلومات الملف" className="dd-grow">
           <dl className="dd-info">{info.map(([term, value, wide]) => <div key={term} className={wide ? 'wide' : ''}><dt>{term}</dt><dd>{value || '—'}</dd></div>)}</dl>
           {dossier.description && <p className="dd-description" dir="auto">{dossier.description}</p>}
+          {chain.length > 1 && <div className="dd-chain">{chain.map(row => <button key={row.id} className="dd-level-card" aria-current={row.id === dossier.id} onClick={() => row.id !== dossier.id && onOpenCase(row.id)}>
+            <b>{label(levels, caseLevel(row))}{row.id === dossier.parent && <small> · الملف الأصلي</small>}</b>
+            {row.tribunal && <span>{row.tribunal}</span>}
+            {row.reference && <span>رقم الملف : <bdi dir="ltr">{row.reference}</bdi></span>}
+            {row.judge && <span>{caseLevel(row) === 'cassation' ? 'المستشار المقرر' : 'القاضي المقرر'} : {row.judge}</span>}
+            <small>{label(stages, caseStage(row))}</small>
+          </button>)}</div>}
         </Card>
-        <Card title="مرحلة التقاضي">
+        <Card title="مرحلة التقاضي" className="dd-fixed">
           <ol className="dd-stages">{stages.map(([id, name], index) => {
             const position = stages.findIndex(([key]) => key === stage);
             return <li key={id} data-state={index < position ? 'done' : index === position ? 'current' : 'next'}>
@@ -308,41 +347,51 @@ export default function DossierDetail({ data, settings, dossier, today, update, 
             </li>;
           })}</ol>
         </Card>
-        {chain.length > 1 && <Card title="تفاصيل المراحل" icon={GitBranch}>
-          <div className="dd-chain">{chain.map(row => <button key={row.id} className="dd-level-card" aria-current={row.id === dossier.id} onClick={() => row.id !== dossier.id && onOpenCase(row.id)}>
-            <b>{label(levels, caseLevel(row))}{row.id === dossier.parent && <small> · الملف الأصلي</small>}</b>
-            {row.tribunal && <span>{row.tribunal}</span>}
-            {row.reference && <span>رقم الملف : <bdi dir="ltr">{row.reference}</bdi></span>}
-            {row.judge && <span>{caseLevel(row) === 'cassation' ? 'المستشار المقرر' : 'القاضي المقرر'} : {row.judge}</span>}
-            <small>{label(stages, caseStage(row))}</small>
-          </button>)}</div>
-        </Card>}
-        <Card title="النشاط الأخير" action={activities.length > 4 && <button className="dd-link" onClick={() => setTab('journal')}>عرض الكل</button>}>
-          {activities.length ? <ul className="dd-feed">{activities.slice(0, 4).map(row => <li key={row.id}>
-            <Badge>{label(activityKinds, row.kind)}</Badge><span dir="auto">{row.text}</span><small>{formatMoment(row.at)}</small>
-          </li>)}</ul> : <Empty>لا يوجد نشاط مسجل بعد.</Empty>}
-        </Card>
       </div>
-      <aside className="dd-side">
-        <Card title="الجلسة المقبلة" icon={CalendarDays}>
-          {nextHearing ? <div className="dd-next">
-            <strong>{formatDay(nextHearing.date)}{nextHearing.heure && <> · <bdi dir="ltr">{nextHearing.heure}</bdi></>}</strong>
-            <span>{nextHearing.hearingType || nextHearing.objet}</span>
-            <span>{nextHearing.tribunal}{nextHearing.salle && ` · القاعة ${nextHearing.salle}`}</span>
+
+      <div className="dd-col">
+        <Card title={`الجلسات (${hearings.length})`} icon={CalendarDays} className="dd-grow dd-hearings"
+          action={!closed && <button className="dd-link" onClick={addHearing}><Plus size={14}/> إضافة جلسة</button>}>
+          {nextHearing ? <div className="dd-next" data-soon={daysToHearing !== null && daysToHearing <= 7}>
+            <span className="dd-next-label">الجلسة المقبلة · {daysToHearing === 0 ? 'اليوم' : daysToHearing === 1 ? 'غدا' : `بعد ${daysToHearing} يوما`}</span>
+            <strong><bdi dir="ltr">{formatDay(nextHearing.date)}</bdi>{nextHearing.heure && <> · <bdi dir="ltr">{nextHearing.heure}</bdi></>}</strong>
+            <span dir="auto">{nextHearing.hearingType || nextHearing.objet}</span>
+            <span dir="auto">{nextHearing.tribunal || dossier.tribunal}{nextHearing.salle && ` · القاعة ${nextHearing.salle}`}</span>
             <button className="outline" onClick={remindClient}><MessageCircle size={15}/> تذكير الموكل</button>
           </div> : <Empty>لا توجد جلسة مبرمجة.</Empty>}
-          {!closed && addButton('إضافة جلسة', addHearing)}
+          {upcomingHearings.length > 1 && <><h3 className="dd-sub">الجلسات المقبلة</h3>
+            <ul className="dd-hearing-list">{upcomingHearings.slice(1).map(row => <li key={row.id}>
+              <button className="dd-hearing" data-state={row.statut} onClick={() => onEditRow('audiences', row)} title="فتح الجلسة">
+                <span className="dd-hearing-date"><bdi dir="ltr">{formatDay(row.date)}</bdi>{row.heure && <small dir="ltr">{row.heure}</small>}</span>
+                <span className="dd-hearing-main"><b dir="auto">{row.hearingType || row.objet || 'جلسة'}</b><small dir="auto">{[row.tribunal, row.salle && `القاعة ${row.salle}`].filter(Boolean).join(' · ') || '—'}</small>
+                  {row.resultat && <small dir="auto" className="dd-hearing-result">{row.resultat}</small>}</span>
+                <Badge tone={row.statut}>{hearingStates[row.statut] || row.statut}</Badge>
+              </button>
+            </li>)}</ul></>}
+          {pastHearings.length > 0 && <><h3 className="dd-sub">الجلسات السابقة</h3>
+            <ul className="dd-hearing-list">{pastHearings.map(row => <li key={row.id}>
+              <button className="dd-hearing" data-state={row.statut} onClick={() => onEditRow('audiences', row)} title="فتح الجلسة">
+                <span className="dd-hearing-date"><bdi dir="ltr">{formatDay(row.date)}</bdi>{row.heure && <small dir="ltr">{row.heure}</small>}</span>
+                <span className="dd-hearing-main"><b dir="auto">{row.hearingType || row.objet || 'جلسة'}</b><small dir="auto">{[row.tribunal, row.salle && `القاعة ${row.salle}`].filter(Boolean).join(' · ') || '—'}</small>
+                  {row.resultat && <small dir="auto" className="dd-hearing-result">{row.resultat}</small>}</span>
+                <Badge tone={row.statut}>{hearingStates[row.statut] || row.statut}</Badge>
+              </button>
+            </li>)}</ul></>}
+          {!hearings.length && !closed && addButton('إضافة جلسة', addHearing)}
         </Card>
-        {serverMode && <Card title="آجال الطعن" icon={Gavel}>
+      </div>
+
+      <div className="dd-col dd-side">
+        {serverMode && <Card title="آجال الطعن" icon={Gavel} className="dd-fixed">
           <EcheancesApercu dossierId={dossier.id} today={today} onOpen={() => setTab('procedures')}/>
         </Card>}
-        <Card title={serverMode ? 'إجراءات للمتابعة (هذا الجهاز)' : 'آجال قانونية للمراقبة'} icon={FileText}>
-          {openTasks.length ? <ul className="dd-deadlines">{openTasks.slice(0, 5).map(row => <li key={row.id} data-late={row.date && row.date < today}>
+        <Card title={serverMode ? 'إجراءات للمتابعة (هذا الجهاز)' : 'آجال قانونية للمراقبة'} icon={FileText} className="dd-grow"
+          action={<button className="dd-link" onClick={() => onAdd('tasks', preset())}><Plus size={14}/> إجراء</button>}>
+          {openTasks.length ? <ul className="dd-deadlines">{openTasks.map(row => <li key={row.id} data-late={row.date && row.date < today}>
             <span dir="auto">{row.objet}</span><bdi>{formatDay(row.date)}</bdi>
           </li>)}</ul> : <Empty>لا توجد آجال مفتوحة.</Empty>}
-          {addButton('إضافة إجراء', () => onAdd('tasks', preset()))}
         </Card>
-        <Card title="الأتعاب والمصاريف" icon={Receipt}>
+        <Card title="الأتعاب والمصاريف" icon={Receipt} className="dd-fixed">
           <dl className="dd-money">
             <div><dt>الأتعاب المتفق عليها</dt><dd>{money(dossier.honoraires)}</dd></div>
             <div><dt>المفوتر</dt><dd>{money(invoiced)}</dd></div>
@@ -351,7 +400,12 @@ export default function DossierDetail({ data, settings, dossier, today, update, 
             <div><dt>المصاريف</dt><dd>{money(spent)}</dd></div>
           </dl>
         </Card>
-      </aside>
+        <Card title="النشاط الأخير" className="dd-grow" action={activities.length > 0 && <button className="dd-link" onClick={() => setTab('journal')}>عرض الكل</button>}>
+          {activities.length ? <ul className="dd-feed">{activities.slice(0, 12).map(row => <li key={row.id}>
+            <Badge>{label(activityKinds, row.kind)}</Badge><span dir="auto">{row.text}</span><small>{formatMoment(row.at)}</small>
+          </li>)}</ul> : <Empty>لا يوجد نشاط مسجل بعد.</Empty>}
+        </Card>
+      </div>
     </div>}
 
     {tab === 'procedures' && serverMode && <Judiciaire dossier={dossier} data={data} today={today} notify={notify} onChanged={onReload}/>}
@@ -365,6 +419,9 @@ export default function DossierDetail({ data, settings, dossier, today, update, 
       {!children.length && <Empty>لا توجد ملفات فرعية.</Empty>}
     </Card>}
 
+    {tab === 'hearings' && <Card title="تتبع الملف على محاكم">
+      <MahakimSuivi reference={dossier.reference} tribunal={dossier.tribunal} notify={notify}/>
+    </Card>}
     {tab === 'hearings' && <Card title="الجلسات" action={addButton('إضافة جلسة', () => onAdd('audiences', preset({ tribunal: dossier.tribunal || '', responsable: dossier.responsable || '' })))}>
       <div className="table-wrap"><table><thead><tr><th>التاريخ</th><th>النوع</th><th>المحكمة</th><th>الحالة</th><th>القرار / النتيجة</th><th>المكلف بالجلسة</th><th></th></tr></thead>
         <tbody>{hearings.filter(inLevel).map(row => <tr key={row.id} data-upcoming={row.date >= today}>
@@ -474,6 +531,8 @@ export default function DossierDetail({ data, settings, dossier, today, update, 
         <button className="dd-icon" aria-label="حذف" onClick={() => drop('legalRefs', row)}><Trash2 size={15}/></button>
       </div>) : <Empty>لا توجد مراجع بعد.</Empty>}
     </Card>}
+
+    </div>
 
     {current && <Dialog title={current.title} fields={current.fields} initial={current.initial} onClose={() => setDialog(null)}
       onSubmit={values => { setDialog(null); if (dialog !== 'subcase') notify('تم الحفظ.'); current.submit(values); }}/>}

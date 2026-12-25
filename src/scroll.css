@@ -1,0 +1,58 @@
+/* Défilement : chargé après theme.css. --topbar-h est la hauteur réelle de la barre du haut (scrolling.jsx). */
+html { scrollbar-gutter: stable; }
+
+/* Menu latéral : le logo et le profil restent en place, la liste des rubriques défile entre les deux. */
+.shell.arabic-shell .sidebar { overflow: hidden; }
+.shell.arabic-shell .sidebar > .brand, .shell.arabic-shell .sidebar > .side-bottom { flex-shrink: 0; }
+.shell.arabic-shell .sidebar nav {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  margin-inline: calc(var(--s-3) * -1); padding: var(--s-2) var(--s-3);
+  scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / .22) transparent;
+  /* fondu discret en haut et en bas : signale qu'il reste des rubriques hors de vue */
+  mask-image: linear-gradient(to bottom, transparent 0, #000 var(--s-2), #000 calc(100% - var(--s-4)), transparent 100%);
+}
+.shell.arabic-shell .sidebar nav::-webkit-scrollbar { width: 6px; }
+.shell.arabic-shell .sidebar nav::-webkit-scrollbar-thumb { background: rgb(255 255 255 / .22); border-radius: 6px; }
+.shell.arabic-shell .sidebar .side-bottom { margin-top: 0; }
+
+/* Fenêtre ouverte : la page derrière ne défile plus ; les listes internes ne propagent pas leur défilement. */
+@media screen { body:has(.arabic-shell .modal-backdrop) { overflow: hidden; } }
+.arabic-shell :is(.modal, .dropdown) { overscroll-behavior: contain; }
+.arabic-shell :is(.table-wrap, .case-table, .consult-table) { overscroll-behavior-x: contain; }
+
+/* Onglets de la fiche : collés sous la barre du haut, défilement horizontal visible, fondu sur le bord masqué. */
+.shell.arabic-shell .dd-tabs {
+  position: sticky; top: var(--topbar-h, 64px); z-index: 8;
+  background: var(--c-canvas); margin-inline: calc(var(--s-2) * -1); padding-inline: var(--s-2);
+  scrollbar-width: thin; scrollbar-color: var(--c-line) transparent; overscroll-behavior-x: contain;
+}
+.shell.arabic-shell .dd-tabs::-webkit-scrollbar { height: 4px; }
+.shell.arabic-shell .dd-tabs::-webkit-scrollbar-thumb { background: var(--c-line); border-radius: 4px; }
+/* En RTL le début est à droite : « start » masque le bord droit, « end » le bord gauche. */
+.shell.arabic-shell .dd-tabs[data-fade="end"] { mask-image: linear-gradient(to right, transparent 0, #000 40px); }
+.shell.arabic-shell .dd-tabs[data-fade="start"] { mask-image: linear-gradient(to left, transparent 0, #000 40px); }
+.shell.arabic-shell .dd-tabs[data-fade="start end"] { mask-image: linear-gradient(to right, transparent 0, #000 40px, #000 calc(100% - 40px), transparent 100%); }
+.dd-tabs-anchor { height: 0; }
+
+/* Cibles d'ancre : sous la barre du haut et la barre d'onglets collées. */
+.arabic-shell :is(.jd-instance, [id^="fait-"]) { scroll-margin-top: calc(var(--topbar-h, 64px) + 64px); }
+.arabic-shell .form-section { scroll-margin-top: calc(var(--topbar-h, 64px) + 64px); }
+
+/* Retour en haut : en bas à gauche (fin de ligne en RTL), sous les messages. */
+.back-to-top {
+  position: fixed; left: var(--s-6, 24px); bottom: var(--s-6, 24px); z-index: 30;
+  width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%;
+  border: 1px solid var(--c-line); background: var(--c-surface, #fff); color: var(--c-ink);
+  box-shadow: var(--shadow-md, 0 6px 18px rgb(20 24 32 / .14)); cursor: pointer;
+}
+.back-to-top:hover { background: var(--c-surface-2, #f5f7fb); }
+.back-to-top:focus-visible { outline: 3px solid var(--c-primary-soft, #bbd3e8); outline-offset: 2px; }
+
+@media (max-width: 760px) {
+  .back-to-top { left: var(--s-4, 16px); bottom: var(--s-4, 16px); }
+  .shell.arabic-shell .form-sections { top: var(--topbar-h, 56px); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .shell.arabic-shell .sidebar nav { scroll-behavior: smooth; }
+}
+@media print { .back-to-top { display: none !important; } .shell.arabic-shell .dd-tabs { position: static; } }

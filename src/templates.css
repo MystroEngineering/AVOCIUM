@@ -9,3 +9,89 @@
 .template-card pre { max-height: 160px; overflow: auto; }
 .template-workspace .template-body { min-height: 180px; }
 @media print { .template-workspace .office-preview .form-grid, .template-workspace .office-preview .template-tabs { display: none; } }
+
+/* Page « النماذج » (fusion de « قوالب المستندات » et des modèles des paramètres) : catégories à côté, cartes en grille. */
+.tpl .page-heading { margin-bottom: var(--s-5, 20px); }
+.tpl-layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: var(--s-5, 20px); align-items: start; }
+.tpl-cats { position: sticky; top: calc(var(--topbar-h, 64px) + 16px); display: grid; gap: 2px; padding: 8px; background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--r-lg, 12px); }
+.tpl-cats button { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 9px 12px; border: 0; border-radius: 8px; background: none; color: var(--c-text); font: inherit; font-size: 14px; text-align: start; cursor: pointer; }
+.tpl-cats button:hover { background: var(--c-surface-2); }
+.tpl-cats button[aria-pressed=true] { background: var(--c-primary-soft); color: var(--c-ink); font-weight: 700; }
+.tpl-cats small { min-width: 24px; padding: 0 6px; border-radius: 999px; background: var(--c-surface-2); color: var(--c-muted); font-size: 12px; text-align: center; }
+.tpl-cats hr { width: 100%; margin: 6px 0; border: 0; border-top: 1px solid var(--c-line); }
+.tpl-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: var(--s-4, 16px); }
+.tpl-tools .search { flex: 1 1 260px; max-width: 480px; background: var(--c-surface); }
+.tpl-tools select { height: 42px; padding-inline: 10px; border: 1px solid var(--c-line); border-radius: 8px; background: var(--c-surface); font: inherit; }
+.tpl-count { margin-inline-start: auto; color: var(--c-muted); font-size: 13px; }
+.tpl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--s-4, 16px); }
+.tpl-card { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 16px; background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--r-lg, 12px); box-shadow: var(--shadow-sm); transition: border-color .15s, box-shadow .15s; }
+.tpl-card:hover { border-color: var(--c-primary); }
+.tpl-card[data-inactive=true] { opacity: .62; }
+.tpl-card > header { display: flex; align-items: flex-start; gap: 10px; }
+.tpl-icon { flex: 0 0 auto; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; background: var(--c-primary-soft); color: var(--c-primary); }
+.tpl-title { flex: 1 1 auto; min-width: 0; }
+.tpl-title h2 { margin: 0; font-size: 16px; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tpl-title p { margin: 2px 0 0; color: var(--c-muted); font-size: 13px; }
+.tpl-type { display: inline-block; padding: 0 8px; border-radius: 999px; background: var(--c-surface-2); color: var(--c-text); }
+.tpl-excerpt { flex: 1 1 auto; margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--c-surface-2); color: var(--c-text); font-size: 13px; line-height: 1.7; white-space: pre-line; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; min-height: calc(4 * 1.7em + 20px); }
+.tpl-vars { color: var(--c-muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tpl-card > footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 10px; border-top: 1px solid var(--c-line); }
+.tpl-card > footer .primary { padding: 8px 14px; }
+.tpl-actions { display: flex; gap: 2px; }
+.tpl-btn { display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--c-muted); cursor: pointer; }
+.tpl-btn:hover { background: var(--c-primary-soft); color: var(--c-primary); }
+.tpl-btn.tpl-danger:hover { background: #fdeaea; color: #b42828; }
+.tpl-btn:focus-visible, .tpl-cats button:focus-visible { outline: 2px solid var(--c-primary); outline-offset: 1px; }
+
+/* Fenêtres : éditeur et utilisation tiennent sur l'écran (texte et variables côte à côte). */
+.arabic-shell .modal.tpl-dialog { width: min(1080px, 100%); }
+.tpl-dialog .template-tabs { margin: 0; padding: 10px 24px 0; }
+.tpl-editor, .tpl-use { display: grid; gap: 12px; padding: 12px 24px 0; }
+.tpl-editor { grid-template-columns: minmax(0, 1fr) 240px; }
+.tpl-body { display: grid; gap: 4px; font-weight: 600; font-size: 13.5px; }
+.tpl-dialog .template-body { width: 100%; min-height: min(46vh, 380px); resize: vertical; }
+.tpl-insert { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 6px; }
+.tpl-insert > span { width: 100%; font-weight: 600; font-size: 13.5px; }
+.tpl-insert .outline { padding: 5px 9px; font-size: 12.5px; }
+.tpl-use { grid-template-columns: minmax(0, 300px) minmax(0, 1fr); }
+.tpl-use .tpl-fill { grid-template-columns: minmax(0, 1fr) !important; padding: 0 !important; align-content: start; max-height: min(58vh, 520px); overflow-y: auto; }
+.tpl-use .tpl-fill > label.wide { grid-column: auto !important; }
+.tpl-use pre { margin: 0; max-height: min(58vh, 520px); overflow: auto; }
+.tpl-editor > .modal-actions, .tpl-use > .modal-actions, .tpl-editor > .field-error { grid-column: 1 / -1; margin-inline: -24px; }
+.tpl-editor > .field-error { margin-inline: 0; }
+@media (max-width: 900px) {
+  .tpl-layout { grid-template-columns: minmax(0, 1fr); }
+  .tpl-cats { position: static; display: flex; overflow-x: auto; }
+  .tpl-cats button { width: auto; white-space: nowrap; }
+  .tpl-cats hr { display: none; }
+  .tpl-editor, .tpl-use { grid-template-columns: minmax(0, 1fr); }
+}
+/* Éditeur compact : la zone de texte commence sous son libellé, les variables tiennent en deux colonnes. */
+.tpl-body { align-content: start; grid-template-rows: auto 1fr; }
+.tpl-dialog .template-body { min-height: min(40vh, 320px); }
+.tpl-insert { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+.tpl-insert > span { grid-column: 1 / -1; }
+.tpl-insert .outline { padding: 4px 6px; font-size: 12px; min-height: 30px; }
+@media (max-height: 820px) { .tpl-dialog .template-body { min-height: min(34vh, 280px); } }
+/* Filtre par degré (comme les dossiers) et pastille du degré sur chaque carte. */
+.tpl-levels { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: calc(var(--s-2, 8px) * -1) 0 var(--s-4, 16px); }
+.tpl-levels > span { color: var(--c-muted); font-size: 13px; margin-inline-end: 2px; }
+.tpl-levels button { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border: 1px solid var(--c-line-strong, var(--c-line)); border-radius: 999px; background: var(--c-surface); color: var(--c-text); font: inherit; font-size: 13px; cursor: pointer; }
+.tpl-levels button[aria-pressed=true] { background: var(--c-primary); border-color: var(--c-primary); color: #fff; }
+.tpl-levels button small { opacity: .75; }
+.tpl-level { display: inline-block; padding: 0 8px; border-radius: 999px; background: var(--c-primary-soft); color: var(--c-primary); }
+.tpl-level[data-level=استئناف] { background: #f3ecfb; color: #6b3fa0; }
+.tpl-level[data-level=نقض] { background: #fdecec; color: #a33a3a; }
+.tpl-level[data-level=تنفيذ] { background: #e9f6ef; color: #2c7a4b; }
+.tpl-level[data-level=عام] { background: var(--c-surface-2); color: var(--c-muted); }
+
+/* Domaine du modèle (المكتب، مساطر، تنفيذ…) à côté du degré. */
+.tpl-domain { display: inline-block; padding: 0 8px; border-radius: 999px; border: 1px solid var(--c-line); color: var(--c-muted); }
+
+/* Modification : les quatre champs du modèle sur une ligne, variables en trois colonnes, sans défilement de la fenêtre. */
+@media (min-width: 900px) {
+  .arabic-shell .modal.case-form.tpl-dialog > .form-grid { grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr)); }
+  .arabic-shell .modal.case-form.tpl-dialog > .form-grid > .wide { grid-column: auto; }
+  .tpl-editor { grid-template-columns: minmax(0, 1fr) 330px; }
+  .tpl-insert { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

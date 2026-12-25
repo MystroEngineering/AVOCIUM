@@ -5,14 +5,6 @@
 .office-tools button[aria-pressed=true] { background:#243b58; color:#fff; }
 .office-actions { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
 .office-actions button { padding:6px 10px; }
-.office-calendar { margin:12px; border:1px solid #ebe8df; border-radius:12px; overflow:hidden; }
-.office-calendar-head { display:flex; justify-content:space-between; align-items:center; padding:10px; }
-.office-calendar-scroll { overflow:auto; }
-.office-calendar-grid { display:grid; grid-template-columns:repeat(7,minmax(82px,1fr)); }
-.office-calendar-grid > * { padding:7px; border:1px solid #f5f3ed; }
-.office-calendar-grid > div { min-height:72px; }
-.office-calendar-grid > b, .office-calendar-grid [data-today=true] { background:#e8f6f4; }
-.office-calendar-grid button { display:block; width:100%; overflow-wrap:anywhere; margin-top:4px; border:0; border-radius:5px; background:#f4f1eb; color:#203551; cursor:pointer; }
 .office-board, .office-cards { padding-inline:12px; }
 .office-board button { display:flex; width:100%; margin-block:6px; }
 .office-lines { margin:16px 0; border:1px solid #ebe8df; border-radius:10px; padding:12px; min-width:0; }

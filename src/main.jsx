@@ -25,5 +25,11 @@ import '@fontsource-variable/newsreader/wght.css';
 import '@fontsource-variable/noto-naskh-arabic/wght.css';
 import App from './App.jsx';
 import './styles.css';
+import './cabinet.css';
 import './theme.css';
+import './scroll.css';
+import './fiche.css';
+import './forms.css';
+// Application installable (PWA) ; le service worker ne met aucune donnée du cabinet en cache.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 createRoot(document.getElementById('root')).render(<React.StrictMode><App/></React.StrictMode>);
